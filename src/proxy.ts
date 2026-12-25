@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { configurazione, valoriMancanti } from "./lib/configurazione";
 import { opzioniCookie } from "./lib/supabase";
 
-const PAGINE_PUBBLICHE = ["/entra", "/invito", "/reimposta"];
+const PAGINE_PUBBLICHE = ["/entra", "/invito", "/reimposta", "/auth/google/ritorno"];
 
 // Rinnova l'accesso e rimanda chi non è entrato alla pagina "Entra".
 // Non è la protezione dei dati: quella sta nel database (RLS) e in richiediUtente().

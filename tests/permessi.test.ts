@@ -171,7 +171,7 @@ describe("ruoli", () => {
 
   test("chi non ha fatto l'accesso non raggiunge nulla", async () => {
     const api = nuovoCliente();
-    for (const t of [...TABELLE, "children", "child_members", "profiles", "invites", "password_links"] as const) {
+    for (const t of [...TABELLE, "children", "child_members", "profiles", "invites", "password_links", "google_accounts"] as const) {
       expect((await api.from(t).select("*")).error?.code, t).toBe("42501");
     }
     expect((await api.rpc("crea_bambino", { p_sigla: "x" })).error?.code).toBe("42501");
@@ -183,8 +183,17 @@ describe("ruoli", () => {
     for (const f of ["leggi_invito", "usa_link_password", "ripristina_link_password"] as const) {
       expect((await terapistaA.api.rpc(f, { p_token: "x" })).error?.code, f).toBe("42501");
     }
+    expect((await terapistaA.api.rpc("utente_di_google", { p_google_id: "x" })).error?.code).toBe("42501");
+    expect((await terapistaA.api.rpc("collega_google", { p_user: madreA.id, p_google_id: "x" })).error?.code).toBe("42501");
+    expect((await terapistaA.api.from("google_accounts").select("*")).error?.code).toBe("42501");
     expect((await terapistaA.api.from("password_links").select("*")).error?.code).toBe("42501");
     expect((await terapistaA.api.from("invites").select("token_hash")).error?.code).toBe("42501");
+  });
+
+  test("il database rifiuta gli account non creati da un invito", async () => {
+    const email = `x-${randomUUID()}@example.com`;
+    expect((await server.auth.admin.createUser({ email, password: "tre-parole-a-caso", email_confirm: true })).error).not.toBeNull();
+    expect(sql(`select count(*) from auth.users where email = '${email}'`)).toBe("0");
   });
 
   test("ogni tabella ha la Row Level Security attiva", () => {
@@ -271,6 +280,29 @@ describe("link per la password", () => {
     expect((await server.rpc("usa_link_password", { p_token: secondo })).data).toBe(x.id);
     expect((await server.rpc("usa_link_password", { p_token: secondo })).data).toBeNull();
     expect((await x.api.auth.refreshSession()).error).not.toBeNull();
+  });
+});
+
+describe("primo amministratore", () => {
+  test("nasce da un solo invito, e solo se non ce n'è già uno", async () => {
+    expect(() => sql("select private.crea_invito_amministratore()")).toThrow(/Esiste già un amministratore/);
+    sql(`update public.profiles set amministratore = false where id = '${admin.id}'`);
+    const altri = sql("select string_agg(id::text, ',') from public.profiles where amministratore").split(",").filter(Boolean);
+    sql("update public.profiles set amministratore = false where amministratore");
+    try {
+      const vecchio = sql("select private.crea_invito_amministratore()");
+      const token = sql("select private.crea_invito_amministratore()");
+      const x = await creaPersona("Prima");
+      expect((await x.api.rpc("accetta_invito", { p_token: vecchio })).error?.message).toBe("invito_non_valido");
+      const esito = await x.api.rpc("accetta_invito", { p_token: token });
+      expect([esito.error, esito.data]).toEqual([null, null]);
+      expect(valore(await x.api.from("profiles").select("ruolo_base, amministratore").eq("id", x.id).single()))
+        .toEqual({ ruolo_base: "terapista", amministratore: true });
+      expect((await madreA.api.rpc("accetta_invito", { p_token: token })).error?.message).toBe("invito_non_valido");
+      sql(`update public.profiles set amministratore = false where id = '${x.id}'`);
+    } finally {
+      for (const id of [admin.id, ...altri]) sql(`update public.profiles set amministratore = true where id = '${id}'`);
+    }
   });
 });
 

@@ -41,13 +41,16 @@ create index child_members_user_idx on public.child_members (user_id);
 
 create table public.invites (
   id uuid primary key default gen_random_uuid(),
-  child_id uuid not null references public.children (id) on delete cascade,
-  ruolo text not null check (ruolo in ('terapista', 'genitore')),
+  child_id uuid references public.children (id) on delete cascade,
+  ruolo text not null check (ruolo in ('terapista', 'genitore', 'amministratore')),
   token_hash text not null unique,
   scade_il timestamptz not null default now() + interval '7 days',
   usato_il timestamptz,
-  creato_da uuid not null references public.profiles (id) on delete cascade,
-  creato_il timestamptz not null default now()
+  creato_da uuid references public.profiles (id) on delete cascade,
+  creato_il timestamptz not null default now(),
+  -- L'invito del primo amministratore è l'unico senza bambino e senza autore.
+  check ((ruolo = 'amministratore') = (child_id is null)),
+  check ((ruolo = 'amministratore') = (creato_da is null))
 );
 create index invites_child_idx on public.invites (child_id);
 create index invites_creato_da_idx on public.invites (creato_da);
@@ -62,6 +65,14 @@ create table public.password_links (
   creato_il timestamptz not null default now()
 );
 create index password_links_user_idx on public.password_links (user_id);
+
+-- Account Google collegati. "google_id" è l'identificativo stabile dato da Google:
+-- l'email può cambiare o passare di mano, quello no.
+create table public.google_accounts (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  google_id text not null unique,
+  creato_il timestamptz not null default now()
+);
 
 -- Le chiavi (child_id, id) impediscono di mescolare dati di bambini diversi:
 -- una voce del bambino A non può usare una foto del bambino B.
@@ -205,6 +216,7 @@ alter table public.children enable row level security;
 alter table public.child_members enable row level security;
 alter table public.invites enable row level security;
 alter table public.password_links enable row level security;
+alter table public.google_accounts enable row level security;
 alter table public.images enable row level security;
 alter table public.vocabulary enable row level security;
 alter table public.activities enable row level security;
@@ -214,7 +226,7 @@ alter table public.activity_exceptions enable row level security;
 -- Si parte da zero, qualunque sia l'impostazione predefinita del progetto.
 revoke all on
   public.profiles, public.children, public.child_members, public.invites,
-  public.password_links, public.images, public.vocabulary, public.activities,
+  public.password_links, public.google_accounts, public.images, public.vocabulary, public.activities,
   public.activity_items, public.activity_exceptions
 from public, anon, authenticated;
 
@@ -244,7 +256,7 @@ grant select (id, child_id, ruolo, scade_il, usato_il, creato_da, creato_il)
 create policy "il terapista vede gli inviti"
   on public.invites for select to authenticated using (private.e_terapista(child_id));
 
--- password_links: nessun permesso, si usa solo dalle funzioni.
+-- password_links e google_accounts: nessun permesso, si usano solo dalle funzioni.
 
 grant select, delete on public.images, public.vocabulary, public.activities,
   public.activity_items, public.activity_exceptions to authenticated;
@@ -306,25 +318,41 @@ revoke all on function private.crea_profilo() from public;
 create trigger crea_profilo after insert on auth.users
   for each row execute function private.crea_profilo();
 
--- Si usa una volta sola, dall'SQL Editor di Supabase, subito dopo aver creato
--- il primo account. Non è raggiungibile dall'app.
-create function private.imposta_primo_amministratore(p_nome text) returns text
+-- Le registrazioni pubbliche sono chiuse qui, qualunque sia l'impostazione del
+-- pannello: app_metadata lo può scrivere solo il server con la chiave segreta.
+-- Il controllo è a fine transazione perché Supabase lo scrive subito dopo l'inserimento.
+create function private.rifiuta_registrazioni() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from public.profiles where amministratore) then
-    raise exception 'Esiste già un amministratore: non serve fare altro.';
+  if exists (
+    select 1 from auth.users
+    where id = new.id and raw_app_meta_data ->> 'creato_da_invito' is distinct from 'true'
+  ) then
+    raise exception 'registrazioni_chiuse';
   end if;
-  if (select count(*) from auth.users) <> 1 then
-    raise exception 'Serve esattamente un account in Authentication > Users. Ora ce ne sono %.',
-      (select count(*) from auth.users);
-  end if;
-  insert into public.profiles (id, nome, ruolo_base, amministratore)
-  select id, left(btrim(p_nome), 60), 'terapista', true from auth.users
-  on conflict (id) do update
-    set nome = excluded.nome, ruolo_base = 'terapista', amministratore = true;
-  return 'Fatto: il primo account è terapista e amministratore.';
+  return null;
 end $$;
-revoke all on function private.imposta_primo_amministratore(text) from public;
+revoke all on function private.rifiuta_registrazioni() from public;
+
+create constraint trigger rifiuta_registrazioni after insert on auth.users
+  deferrable initially deferred
+  for each row execute function private.rifiuta_registrazioni();
+
+-- Crea l'invito per il primo account, terapista e amministratore. Si chiama solo
+-- come proprietario del database: non è raggiungibile dall'app.
+create function private.crea_invito_amministratore() returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_token text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  if exists (select 1 from public.profiles where amministratore) then
+    raise exception 'Esiste già un amministratore.';
+  end if;
+  delete from public.invites where ruolo = 'amministratore';
+  insert into public.invites (ruolo, token_hash) values ('amministratore', private.hash_token(v_token));
+  return v_token;
+end $$;
+revoke all on function private.crea_invito_amministratore() from public;
 
 -- ---------------------------------------------------------------------------
 -- Operazioni usate dall'app
@@ -373,7 +401,8 @@ begin
   end if;
 end $$;
 
--- Collega chi ha fatto l'accesso al bambino dell'invito.
+-- Collega chi ha fatto l'accesso al bambino dell'invito. Restituisce il bambino,
+-- oppure null per l'invito del primo amministratore.
 create function public.accetta_invito(p_token text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -387,6 +416,15 @@ begin
     where token_hash = private.hash_token(p_token) for update;
   if not found or v_invito.usato_il is not null or v_invito.scade_il <= now() then
     raise exception 'invito_non_valido';
+  end if;
+
+  if v_invito.ruolo = 'amministratore' then
+    if exists (select 1 from public.profiles where amministratore) then
+      raise exception 'invito_non_valido';
+    end if;
+    update public.profiles set ruolo_base = 'terapista', amministratore = true where id = auth.uid();
+    update public.invites set usato_il = now() where id = v_invito.id;
+    return null;
   end if;
 
   select ruolo into v_ruolo from public.child_members
@@ -469,7 +507,16 @@ begin
   return v_token;
 end $$;
 
--- Le tre funzioni seguenti sono solo per il server dell'app (chiave segreta).
+-- Con che cosa può entrare chi ha fatto l'accesso. Supabase dà una password casuale
+-- a chi nasce da Google, quindi lo dice solo_google, scritto dal server.
+create function public.modi_di_accesso() returns table (ha_password boolean, ha_google boolean)
+language sql stable security definer set search_path = '' as $$
+  select u.raw_app_meta_data ->> 'solo_google' is distinct from 'true',
+         exists (select 1 from public.google_accounts g where g.user_id = u.id)
+  from auth.users u where u.id = auth.uid();
+$$;
+
+-- Le funzioni seguenti sono solo per il server dell'app (chiave segreta).
 
 create function public.leggi_invito(p_token text) returns text
 language sql stable security definer set search_path = '' as $$
@@ -499,19 +546,34 @@ language sql security definer set search_path = '' as $$
   where token_hash = private.hash_token(p_token);
 $$;
 
+-- L'account collegato a un'identità Google. Nessuna riga se non esiste.
+create function public.utente_di_google(p_google_id text) returns table (user_id uuid, email text)
+language sql stable security definer set search_path = '' as $$
+  select u.id, u.email::text from public.google_accounts g join auth.users u on u.id = g.user_id
+  where g.google_id = p_google_id;
+$$;
+
+-- Il server la chiama dopo che Google ha confermato l'identità.
+create function public.collega_google(p_user uuid, p_google_id text) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.google_accounts (user_id, google_id) values (p_user, p_google_id);
+$$;
+
 revoke all on function
   public.crea_bambino(text), public.crea_invito(uuid, text), public.annulla_invito(uuid),
   public.accetta_invito(text), public.togli_persona(uuid, uuid), public.elimina_bambino(uuid),
-  public.elenco_utenti(), public.crea_link_password(uuid),
+  public.elenco_utenti(), public.crea_link_password(uuid), public.modi_di_accesso(),
+  public.utente_di_google(text), public.collega_google(uuid, text),
   public.leggi_invito(text), public.usa_link_password(text), public.ripristina_link_password(text)
 from public, anon, authenticated, service_role;
 
 grant execute on function
   public.crea_bambino(text), public.crea_invito(uuid, text), public.annulla_invito(uuid),
   public.accetta_invito(text), public.togli_persona(uuid, uuid), public.elimina_bambino(uuid),
-  public.elenco_utenti(), public.crea_link_password(uuid)
+  public.elenco_utenti(), public.crea_link_password(uuid), public.modi_di_accesso()
 to authenticated;
 
 grant execute on function
+  public.utente_di_google(text), public.collega_google(uuid, text),
   public.leggi_invito(text), public.usa_link_password(text), public.ripristina_link_password(text)
 to service_role;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { googleAttivo } from "@/lib/google";
 import { leggiUtente } from "@/lib/utente";
 import { Invito } from "./invito";
 
@@ -8,7 +9,7 @@ export default async function PaginaInvito() {
   const utente = await leggiUtente();
   return (
     <main className="accesso">
-      <Invito entratoCome={utente ? { nome: utente.nome, email: utente.email } : null} />
+      <Invito google={googleAttivo()} entratoCome={utente ? { nome: utente.nome, email: utente.email } : null} />
     </main>
   );
 }

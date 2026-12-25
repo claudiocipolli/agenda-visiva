@@ -22,7 +22,7 @@ export type Persona = { id: string; email: string; api: Cliente };
 export async function creaPersona(nome: string): Promise<Persona> {
   const email = `${nome.toLowerCase()}-${randomUUID()}@example.com`;
   const { data, error } = await server.auth.admin.createUser({
-    email, password: PASSWORD, email_confirm: true, user_metadata: { nome },
+    email, password: PASSWORD, email_confirm: true, user_metadata: { nome }, app_metadata: { creato_da_invito: true },
   });
   if (error) throw error;
   const api = nuovoCliente();

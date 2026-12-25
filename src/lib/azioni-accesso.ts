@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { fraseErrore, password, problemaPassword, testo, type Esito, type Ruolo } from "./regole";
+import { fraseErrore, password, problemaPassword, testo, type Esito, type RuoloInvito } from "./regole";
 import { supabaseAnonimo, supabaseServer, supabaseUtente } from "./supabase";
 import { richiediUtente } from "./utente";
 
@@ -30,24 +30,24 @@ export async function esci() {
   redirect("/entra");
 }
 
-export async function leggiInvito(token: string): Promise<{ ruolo: Ruolo | null; errore?: string }> {
+export async function leggiInvito(token: string): Promise<{ ruolo: RuoloInvito | null; errore?: string }> {
   const { data, error } = await supabaseServer().rpc("leggi_invito", { p_token: String(token) });
   if (error) return { ruolo: null, errore: fraseErrore(null) };
-  return { ruolo: data as Ruolo | null };
+  return { ruolo: data as RuoloInvito | null };
 }
 
 /** Collega al bambino chi ha già fatto l'accesso. */
-async function collega(token: string): Promise<{ errore: string } | { bambino: string }> {
+async function collega(token: string): Promise<{ errore: string } | { pagina: string }> {
   const supabase = await supabaseUtente();
   const { data, error } = await supabase.rpc("accetta_invito", { p_token: token });
-  return error ? { errore: fraseErrore(error) } : { bambino: data };
+  return error ? { errore: fraseErrore(error) } : { pagina: data ? `/bambini/${data}` : "/" };
 }
 
 export async function accettaDaEntrato(_: Esito, dati: FormData): Promise<Esito> {
   await richiediUtente();
   const esito = await collega(testo(dati, "token"));
   if ("errore" in esito) return esito;
-  redirect(`/bambini/${esito.bambino}`);
+  redirect(esito.pagina);
 }
 
 export async function accettaEntrando(_: Esito, dati: FormData): Promise<Esito> {
@@ -55,7 +55,7 @@ export async function accettaEntrando(_: Esito, dati: FormData): Promise<Esito> 
   if (errore) return { errore };
   const esito = await collega(testo(dati, "token"));
   if ("errore" in esito) return esito;
-  redirect(`/bambini/${esito.bambino}`);
+  redirect(esito.pagina);
 }
 
 /** Unico modo per creare un account dall'app: serve un invito ancora valido. */
@@ -78,10 +78,11 @@ export async function accettaRegistrandosi(_: Esito, dati: FormData): Promise<Es
     password: pass,
     email_confirm: true,
     user_metadata: { nome },
+    app_metadata: { creato_da_invito: true },
   });
   if (error) {
     if (error.code === "email_exists") {
-      return { errore: "Con questa email esiste già un account. Scegli “Ho già un account” qui sopra." };
+      return { errore: "Con questa email esiste già un account. Scegli “Ho già un account” qui sopra, oppure “Continua con Google” se di solito entri così." };
     }
     if (error.code === "weak_password") {
       return { errore: "Questa password è troppo facile da indovinare. Scegline un'altra." };
@@ -101,7 +102,7 @@ export async function accettaRegistrandosi(_: Esito, dati: FormData): Promise<Es
     await server.auth.admin.deleteUser(data.user.id);
     return { errore: esito.errore };
   }
-  redirect(`/bambini/${esito.bambino}`);
+  redirect(esito.pagina);
 }
 
 export async function reimpostaPassword(_: Esito, dati: FormData): Promise<Esito> {
@@ -116,7 +117,10 @@ export async function reimpostaPassword(_: Esito, dati: FormData): Promise<Esito
   if (!utente) {
     return { errore: "Questo link è scaduto o è già stato usato. Chiedi un nuovo link all'amministratore." };
   }
-  const { error: erroreCambio } = await server.auth.admin.updateUserById(utente, { password: pass });
+  const { error: erroreCambio } = await server.auth.admin.updateUserById(utente, {
+    password: pass,
+    app_metadata: { solo_google: false },
+  });
   if (erroreCambio) {
     await server.rpc("ripristina_link_password", { p_token: token });
     return {

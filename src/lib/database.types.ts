@@ -129,6 +129,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"google_accounts": {
+                  Row: {
+                    "creato_il": string,"google_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "creato_il"?: string,"google_id": string,"user_id": string
+                  }
+                  Update: {
+                    "creato_il"?: string,"google_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "google_accounts_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"images": {
                   Row: {
                     "arasaac_id": number | null,"child_id": string,"creato_il": string,"id": string,"percorso_foto": string | null,"tipo": string
@@ -151,14 +171,14 @@ isOneToOne: false
                   ]
                 },"invites": {
                   Row: {
-                    "child_id": string,"creato_da": string,"creato_il": string,"id": string,"ruolo": string,"scade_il": string,"token_hash": string,"usato_il": string | null
+                    "child_id": string | null,"creato_da": string | null,"creato_il": string,"id": string,"ruolo": string,"scade_il": string,"token_hash": string,"usato_il": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "child_id": string,"creato_da": string,"creato_il"?: string,"id"?: string,"ruolo": string,"scade_il"?: string,"token_hash": string,"usato_il"?: string | null
+                    "child_id"?: string | null,"creato_da"?: string | null,"creato_il"?: string,"id"?: string,"ruolo": string,"scade_il"?: string,"token_hash": string,"usato_il"?: string | null
                   }
                   Update: {
-                    "child_id"?: string,"creato_da"?: string,"creato_il"?: string,"id"?: string,"ruolo"?: string,"scade_il"?: string,"token_hash"?: string,"usato_il"?: string | null
+                    "child_id"?: string | null,"creato_da"?: string | null,"creato_il"?: string,"id"?: string,"ruolo"?: string,"scade_il"?: string,"token_hash"?: string,"usato_il"?: string | null
                   }
                   Relationships: [
                     {
@@ -253,6 +273,9 @@ isOneToOne: false
 "annulla_invito":
 { Args: { "p_invito": string }; Returns: undefined
                            },
+"collega_google":
+{ Args: { "p_google_id": string,"p_user": string }; Returns: undefined
+                           },
 "crea_bambino":
 { Args: { "p_sigla": string }; Returns: string
                            },
@@ -273,6 +296,11 @@ isOneToOne: false
 "leggi_invito":
 { Args: { "p_token": string }; Returns: string
                            },
+"modi_di_accesso":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "ha_google": boolean,"ha_password": boolean
+            }[]
+                           },
 "ripristina_link_password":
 { Args: { "p_token": string }; Returns: undefined
                            },
@@ -281,6 +309,11 @@ isOneToOne: false
                            },
 "usa_link_password":
 { Args: { "p_token": string }; Returns: string
+                           },
+"utente_di_google":
+{ Args: { "p_google_id": string }; Returns: {
+              "email": string,"user_id": string
+            }[]
                            }
           }
           Enums: {

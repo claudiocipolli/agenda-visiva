@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { AvvisoGoogle } from "@/componenti/avviso-google";
 import { Installa } from "@/componenti/installa";
 import { Testata } from "@/componenti/testata";
 import { NOME_RUOLO, type Ruolo } from "@/lib/regole";
 import { supabaseUtente } from "@/lib/supabase";
 import { richiediUtente } from "@/lib/utente";
 
-export default async function Bambini() {
+export default async function Bambini({ searchParams }: PageProps<"/">) {
   const utente = await richiediUtente();
   const supabase = await supabaseUtente();
   const { data, error } = await supabase
@@ -21,6 +22,7 @@ export default async function Bambini() {
     <>
       <Testata />
       <main>
+        <AvvisoGoogle esito={(await searchParams).google} />
         <Installa />
         <h1>{utente.nome ? `Ciao ${utente.nome}` : "I bambini"}</h1>
         {bambini.length > 0 ? (

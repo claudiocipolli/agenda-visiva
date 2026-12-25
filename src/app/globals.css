@@ -154,3 +154,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .installa p { margin: 0; font-size: 1rem; line-height: 1.35; }
 .installa button { background: var(--viola); color: #fff; }
 .installa button:hover { background: var(--viola-scuro); }
+
+button.google { width: 100%; gap: 0.75rem; border-color: #857a9c; color: var(--inchiostro); }
+button.google svg { width: 24px; height: 24px; flex: none; }
+.oppure { display: flex; align-items: center; gap: 0.9rem; margin: 1.25rem 0; color: var(--tenue); font-size: 1rem; }
+.oppure::before, .oppure::after { content: ""; flex: 1; border-top: 2px solid var(--linea); }

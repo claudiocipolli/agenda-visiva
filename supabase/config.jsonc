@@ -5,7 +5,7 @@
   "project_id": "agenda-visiva",
   "api": { "enabled": true, "port": 54321, "schemas": ["public"], "max_rows": 1000 },
   "db": {
-    "port": 54322,
+    "port": 25322,
     "major_version": 17,
     "migrations": { "enabled": true },
     "seed": { "enabled": false }

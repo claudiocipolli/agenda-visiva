@@ -27,6 +27,8 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - Nessun tracciamento di terzi, nessun dato personale nei log o negli errori.
 - Ogni permesso nuovo ha un test in `tests/permessi.test.ts` che chiama direttamente l'API.
 - Gli inviti li crea solo un terapista del bambino; i link per la password solo un amministratore, che però non vede i bambini a cui non è collegato.
+- "Continua con Google" (`src/lib/google.ts`) non usa il provider di Supabase: un account nasce solo con un invito valido. Si riconosce dall'identificativo Google, mai dall'email: chi ha già una password collega Google da "Il mio account".
+- Il database rifiuta gli account senza `app_metadata.creato_da_invito`, quindi anche quelli creati dal pannello. Il primo account nasce da `select private.crea_invito_amministratore();`, link `/invito#<codice>`.
 - L'ultimo terapista di un bambino non si può togliere.
 
 ## ARASAAC (fase 2)
@@ -55,8 +57,9 @@ npm run db:reset       # riapplica le migrazioni
 npm run db:tipi        # rigenera src/lib/database.types.ts
 ```
 
+Online: Supabase `agenda-visiva` (Irlanda, eu-west-1) e Vercel `agenda-visiva-s6ti` (funzioni a Dublino, dub1).
 Una migrazione già applicata online non si modifica: se ne aggiunge un'altra in `supabase/migrations/`.
-Claudio la applica incollandola nell'SQL Editor di Supabase.
+La applica Claude con il connettore Supabase: Claudio non vuole incollare SQL. Lavorare solo sul progetto dell'agenda, mai sugli altri del suo account.
 
 ## Fasi
 

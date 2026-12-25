@@ -1,41 +1,27 @@
-# Mettere online Agenda visiva
+# Come è messa online Agenda visiva
 
-Si fa una volta sola, circa 10 minuti. Non copiare mai chiavi o password in chat.
+Non copiare mai chiavi o password in chat.
 
-## 1. Supabase: il database
+- **Supabase**: le tabelle si creano con i file in `supabase/migrations/`, applicati in ordine.
+- **Vercel**: servono `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY`, in **Settings**, **Environment Variables**. Ogni modifica vale dalla pubblicazione successiva.
+- **Primo account**: nasce da un link di invito speciale, creato una volta sola dal database.
 
-Apri [supabase.com/dashboard](https://supabase.com/dashboard) e scegli il progetto dell'agenda, non quello di altre app.
+## Attivare "Continua con Google"
 
-1. **Tabelle e permessi.** Apri [questo file](../supabase/migrations/20261225160000_base.sql) e premi l'icona **Copy raw file** in alto a destra. In Supabase apri **SQL Editor**, incolla in una nuova query e premi **Run**. Se Supabase chiede conferma, accetta: il testo crea solo cose nuove. Deve comparire "Success".
-2. **Registrazioni chiuse.** Apri **Authentication**, poi **Sign In / Providers**. Spegni **Allow new users to sign up** e salva. Lascia acceso il provider Email.
-3. **Il tuo account.** Apri **Authentication**, poi **Users**. Premi **Add user**, poi **Create new user**. Scrivi la tua email e una password di almeno 10 caratteri, lascia attivo **Auto Confirm User** e conferma.
-4. **Terapista e amministratore.** Torna in **SQL Editor**, nuova query, incolla questa riga e premi **Run**:
+Il pulsante compare quando i due valori di Google sono in Vercel.
 
-   ```sql
-   select private.imposta_primo_amministratore('Claudio');
+1. Apri [Google Cloud, Google Auth Platform](https://console.cloud.google.com/auth/overview) e crea un progetto, per esempio "Agenda visiva". Premi **Get started**: nome dell'app "Agenda visiva", la tua email, pubblico **External**.
+2. In **Audience** premi **Publish app**. Senza questo passo entrano solo gli utenti di prova.
+3. In **Clients** premi **Create client**, tipo **Web application**. Sotto **Authorized redirect URIs** aggiungi esattamente:
+
+   ```
+   https://agenda-visiva-s6ti.vercel.app/auth/google/ritorno
    ```
 
-   Deve rispondere "Fatto". Se dice che gli account non sono uno, controlla la lista del punto 3.
+4. Copia i due valori in Vercel, solo lì: **Client ID** in `GOOGLE_CLIENT_ID`, **Client secret** in `GOOGLE_CLIENT_SECRET`.
+5. In Vercel apri **Deployments**, menu dell'ultima versione, **Redeploy**.
 
-## 2. Vercel: collegare l'app al database
-
-Nel progetto Vercel apri **Environment Variables** e aggiungi tre righe. I valori sono in Supabase.
-
-| Nome da scrivere in Vercel | Dove trovi il valore in Supabase |
-|---|---|
-| `SUPABASE_URL` | pulsante **Connect** in alto: è il Project URL, inizia con `https://` e finisce con `.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | **Settings**, **API Keys**: inizia con `sb_publishable_` |
-| `SUPABASE_SECRET_KEY` | **Settings**, **API Keys**, Secret keys: inizia con `sb_secret_` (se non c'è, creane una) |
-
-L'ultima apre tutti i dati: incollala solo in Vercel.
-
-## 3. Pubblicare
-
-Nella pagina della proposta su GitHub premi **Merge pull request**, poi **Confirm merge**. Dopo circa due minuti l'app è online.
-
-Se vedi "Manca ancora un passo", uno dei tre valori non è arrivato: correggilo in Vercel, poi **Deployments**, menu dell'ultima versione, **Redeploy**.
-
-## 4. Installare su Android
+## Installare su Android
 
 Apri l'indirizzo con **Chrome**. Nel riquadro giallo tocca **Installa** e conferma. Se il pulsante non c'è: menu di Chrome, **Aggiungi a schermata Home**, **Installa**.
 
@@ -48,6 +34,6 @@ Apri l'indirizzo con **Chrome**. Nel riquadro giallo tocca **Installa** e confer
 
 ## Prima dei dati veri
 
-- Supabase gratuito non fa copie di sicurezza e si sospende dopo una settimana senza uso.
+- Verificare le copie di sicurezza di Supabase e il piano.
 - Il piano Hobby di Vercel è solo per uso personale, non professionale.
 - Fino ad allora usare solo nomi inventati.

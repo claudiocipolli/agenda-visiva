@@ -2,15 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { CampoEmail, CampoPassword } from "@/componenti/campi";
+import { ConGoogle } from "@/componenti/google";
 import { Modulo } from "@/componenti/modulo";
 import { Palco } from "@/componenti/palco";
 import { useToken } from "@/componenti/usa-token";
 import { accettaDaEntrato, accettaEntrando, accettaRegistrandosi, leggiInvito } from "@/lib/azioni-accesso";
-import { fraseErrore, type Ruolo } from "@/lib/regole";
+import { fraseErrore, type RuoloInvito } from "@/lib/regole";
 
-type Lettura = { token: string; ruolo: Ruolo | null; errore?: string };
+const PRESENTAZIONE: Record<RuoloInvito, string> = {
+  genitore: "Come genitore potrai preparare l'agenda per immagini insieme al terapista.",
+  terapista: "Come terapista potrai preparare l'agenda per immagini e invitare altre persone.",
+  amministratore: "Questo è il primo account: potrai aggiungere bambini, invitare persone e gestire gli account.",
+};
 
-export function Invito({ entratoCome }: { entratoCome: { nome: string; email: string } | null }) {
+type Lettura = { token: string; ruolo: RuoloInvito | null; errore?: string };
+
+export function Invito({ google, entratoCome }: { google: boolean; entratoCome: { nome: string; email: string } | null }) {
   const token = useToken();
   const [lettura, setLettura] = useState<Lettura | null>(null);
   const [haAccount, setHaAccount] = useState(false);
@@ -38,9 +45,7 @@ export function Invito({ entratoCome }: { entratoCome: { nome: string; email: st
     <>
       <Palco titolo="Ti hanno invitato su Agenda visiva" />
       <p>
-        {lettura.ruolo === "genitore"
-          ? "Come genitore potrai preparare l'agenda per immagini insieme al terapista."
-          : "Come terapista potrai preparare l'agenda per immagini e invitare altre persone."}
+        {PRESENTAZIONE[lettura.ruolo]}
       </p>
     </>
   );
@@ -60,6 +65,12 @@ export function Invito({ entratoCome }: { entratoCome: { nome: string; email: st
   return (
     <>
       {testata}
+      {google && (
+        <>
+          <ConGoogle modo="invito" token={token} />
+          <p className="oppure">oppure con email e password</p>
+        </>
+      )}
       <fieldset className="scelta">
         <legend>Hai già un account?</legend>
         <label><input type="radio" name="account" checked={!haAccount} onChange={() => setHaAccount(false)} />No, è la prima volta</label>

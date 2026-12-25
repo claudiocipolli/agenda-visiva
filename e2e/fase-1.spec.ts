@@ -16,7 +16,7 @@ async function entra(page: Page, email: string, password = PASSWORD) {
   await page.goto("/entra");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Entra" }).click();
+  await page.getByRole("button", { name: "Entra", exact: true }).click();
 }
 
 test("dal terapista al genitore: invito, permessi, password, eliminazione", async ({ page, browser }) => {
@@ -31,7 +31,7 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   await expect(page.getByText("Email o password non corrette")).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveValue(anna.email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Entra" }).click();
+  await page.getByRole("button", { name: "Entra", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Ciao Anna" })).toBeVisible();
 
   const cookie = (await page.context().cookies()).filter((c) => c.name.startsWith("sb-"));
