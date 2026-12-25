@@ -1,0 +1,320 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, test } from "vitest";
+import { creaPersona, nuovoCliente, server, valore, type Persona } from "./supabase-locale";
+import { sql } from "./sql";
+
+// Due famiglie separate. "madreA" prova a raggiungere il bambino B chiamando
+// direttamente l'API di Supabase, senza passare dall'app.
+let terapistaA: Persona, madreA: Persona, terapistaB: Persona, admin: Persona;
+let A: string, B: string;
+const deiBambini: Record<string, { foto: string; voce: string; attivita: string; file: string }> = {};
+const JPEG = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
+
+async function terapista(nome: string) {
+  const p = await creaPersona(nome);
+  sql(`update public.profiles set ruolo_base = 'terapista' where id = '${p.id}'`);
+  return p;
+}
+
+async function riempi(p: Persona, bambino: string) {
+  const file = `${bambino}/${randomUUID()}.jpg`;
+  valore(await p.api.storage.from("foto").upload(file, JPEG));
+  const foto = valore(await p.api.from("images")
+    .insert({ child_id: bambino, tipo: "foto", percorso_foto: file }).select("id").single()).id;
+  const voce = valore(await p.api.from("vocabulary")
+    .insert({ child_id: bambino, parola: "Piscina", categoria: "cosa", image_id: foto }).select("id").single()).id;
+  const attivita = valore(await p.api.from("activities")
+    .insert({ child_id: bambino, data: "2026-01-12" }).select("id").single()).id;
+  valore(await p.api.from("activity_items")
+    .insert({ child_id: bambino, activity_id: attivita, vocabulary_id: voce }).select());
+  valore(await p.api.from("activity_exceptions")
+    .insert({ child_id: bambino, activity_id: attivita, data: "2026-01-19", tipo: "saltata" }).select());
+  deiBambini[bambino] = { foto, voce, attivita, file };
+}
+
+beforeAll(async () => {
+  [terapistaA, terapistaB, madreA, admin] = await Promise.all([
+    terapista("Anna"), terapista("Bruno"), creaPersona("Carla"), creaPersona("Dario"),
+  ]);
+  sql(`update public.profiles set amministratore = true where id = '${admin.id}'`);
+  A = valore(await terapistaA.api.rpc("crea_bambino", { p_sigla: "Bambino A" }));
+  B = valore(await terapistaB.api.rpc("crea_bambino", { p_sigla: "Bambino B" }));
+  const invito = valore(await terapistaA.api.rpc("crea_invito", { p_child: A, p_ruolo: "genitore" }));
+  valore(await madreA.api.rpc("accetta_invito", { p_token: invito }));
+  // La madre riempie A: dimostra anche che un genitore collegato può lavorare.
+  await Promise.all([riempi(madreA, A), riempi(terapistaB, B)]);
+});
+
+const TABELLE = ["images", "vocabulary", "activities", "activity_items", "activity_exceptions"] as const;
+
+describe("un genitore di A davanti ai dati di B", () => {
+  test("vede A", async () => {
+    expect(valore(await madreA.api.from("children").select("id"))).toEqual([{ id: A }]);
+    for (const t of TABELLE) {
+      expect(valore(await madreA.api.from(t).select("child_id")), t).toEqual([{ child_id: A }]);
+    }
+  });
+
+  test("non legge nulla di B, neppure chiedendolo per nome", async () => {
+    expect(valore(await madreA.api.from("children").select("id").eq("id", B))).toEqual([]);
+    for (const t of [...TABELLE, "child_members", "invites"] as const) {
+      expect(valore(await madreA.api.from(t).select("child_id").eq("child_id", B)), t).toEqual([]);
+    }
+    expect(valore(await madreA.api.from("profiles").select("id").eq("id", terapistaB.id))).toEqual([]);
+  });
+
+  test("non aggiunge nulla a B", async () => {
+    const b = deiBambini[B];
+    const esiti = await Promise.all([
+      madreA.api.from("images").insert({ child_id: B, tipo: "arasaac", arasaac_id: 1 }),
+      madreA.api.from("vocabulary").insert({ child_id: B, parola: "x", categoria: "cosa" }),
+      madreA.api.from("activities").insert({ child_id: B, data: "2026-01-13" }),
+      madreA.api.from("activity_items").insert({ child_id: B, activity_id: b.attivita, vocabulary_id: b.voce }),
+      madreA.api.from("activity_exceptions").insert({ child_id: B, activity_id: b.attivita, data: "2026-01-26", tipo: "saltata" }),
+    ]);
+    for (const e of esiti) expect(e.error?.code).toBe("42501");
+  });
+
+  test("non modifica e non elimina nulla di B", async () => {
+    const b = deiBambini[B];
+    await madreA.api.from("children").update({ sigla: "preso" }).eq("id", B);
+    await madreA.api.from("vocabulary").update({ parola: "preso" }).eq("id", b.voce);
+    await madreA.api.from("activities").update({ data: "2030-01-01" }).eq("id", b.attivita);
+    for (const t of TABELLE) await madreA.api.from(t).delete().eq("child_id", B);
+
+    expect(valore(await terapistaB.api.from("children").select("sigla").eq("id", B).single()).sigla).toBe("Bambino B");
+    expect(valore(await terapistaB.api.from("vocabulary").select("parola").eq("id", b.voce).single()).parola).toBe("Piscina");
+    expect(valore(await terapistaB.api.from("activities").select("data").eq("id", b.attivita).single()).data).toBe("2026-01-12");
+    for (const t of TABELLE) {
+      expect(valore(await terapistaB.api.from(t).select("child_id").eq("child_id", B)), t).toHaveLength(1);
+    }
+  });
+
+  test("non usa in A le voci o le foto di B, e non sposta dati da A a B", async () => {
+    const a = deiBambini[A], b = deiBambini[B];
+    expect((await madreA.api.from("vocabulary").update({ image_id: b.foto }).eq("id", a.voce)).error?.code).toBe("23503");
+    expect((await madreA.api.from("activity_items")
+      .insert({ child_id: A, activity_id: a.attivita, vocabulary_id: b.voce })).error?.code).toBe("23503");
+    expect((await madreA.api.from("images")
+      .insert({ child_id: A, tipo: "foto", percorso_foto: b.file })).error?.code).toBe("23514");
+    expect((await madreA.api.from("activities").update({ child_id: B }).eq("id", a.attivita)).error?.code).toBe("42501");
+  });
+
+  test("non raggiunge le foto di B nell'archivio", async () => {
+    const foto = madreA.api.storage.from("foto");
+    const { file } = deiBambini[B];
+    expect((await foto.download(deiBambini[A].file)).error).toBeNull();
+    expect((await foto.download(file)).error).not.toBeNull();
+    expect((await foto.createSignedUrl(file, 60)).error).not.toBeNull();
+    expect((await foto.list(B)).data).toEqual([]);
+    expect((await foto.upload(`${B}/intruso.jpg`, JPEG)).error).not.toBeNull();
+    expect((await foto.update(file, JPEG)).error).not.toBeNull();
+    expect((await foto.move(deiBambini[A].file, `${B}/spostata.jpg`)).error).not.toBeNull();
+    await foto.remove([file]);
+    expect((await terapistaB.api.storage.from("foto").download(file)).error).toBeNull();
+    const pubblica = foto.getPublicUrl(file).data.publicUrl;
+    expect((await fetch(pubblica)).ok).toBe(false);
+  });
+});
+
+describe("ruoli", () => {
+  test("nessuno cambia il proprio ruolo o diventa amministratore", async () => {
+    for (const campi of [{ amministratore: true }, { ruolo_base: "terapista" }]) {
+      expect((await madreA.api.from("profiles").update(campi).eq("id", madreA.id)).error?.code).toBe("42501");
+    }
+    expect((await madreA.api.from("child_members").update({ ruolo: "terapista" }).eq("user_id", madreA.id)).error?.code).toBe("42501");
+    expect((await madreA.api.from("child_members").insert({ child_id: B, user_id: madreA.id, ruolo: "terapista" })).error?.code).toBe("42501");
+    // Neppure passando dai dati personali dell'account.
+    await madreA.api.auth.updateUser({ data: { amministratore: true, ruolo_base: "terapista" } });
+    expect(valore(await madreA.api.from("profiles").select("amministratore, ruolo_base").eq("id", madreA.id).single()))
+      .toEqual({ amministratore: false, ruolo_base: "genitore" });
+  });
+
+  test("ognuno cambia solo il proprio nome", async () => {
+    valore(await madreA.api.from("profiles").update({ nome: "Carla B." }).eq("id", madreA.id).select());
+    expect(valore(await madreA.api.from("profiles").update({ nome: "x" }).eq("id", terapistaA.id).select())).toEqual([]);
+  });
+
+  test("un genitore non crea bambini, non invita, non toglie persone, non elimina, non rinomina", async () => {
+    const api = madreA.api;
+    const esiti = await Promise.all([
+      api.rpc("crea_bambino", { p_sigla: "x" }),
+      api.rpc("crea_invito", { p_child: A, p_ruolo: "terapista" }),
+      api.rpc("togli_persona", { p_child: A, p_user: terapistaA.id }),
+      api.rpc("elimina_bambino", { p_child: A }),
+    ]);
+    for (const e of esiti) expect(e.error?.message).toBe("non_permesso");
+    expect(valore(await api.from("children").update({ sigla: "x" }).eq("id", A).select())).toEqual([]);
+    expect((await api.from("children").delete().eq("id", A)).error?.code).toBe("42501");
+    expect(valore(await api.from("invites").select("id"))).toEqual([]);
+  });
+
+  test("un terapista non tocca i bambini degli altri", async () => {
+    const api = terapistaA.api;
+    const esiti = await Promise.all([
+      api.rpc("crea_invito", { p_child: B, p_ruolo: "genitore" }),
+      api.rpc("togli_persona", { p_child: B, p_user: terapistaB.id }),
+      api.rpc("elimina_bambino", { p_child: B }),
+    ]);
+    for (const e of esiti) expect(e.error?.message).toBe("non_permesso");
+  });
+
+  test("solo l'amministratore elenca gli account e crea link per la password", async () => {
+    for (const p of [terapistaA, madreA]) {
+      expect((await p.api.rpc("elenco_utenti")).error?.message).toBe("non_permesso");
+      expect((await p.api.rpc("crea_link_password", { p_user: terapistaB.id })).error?.message).toBe("non_permesso");
+    }
+    expect(valore(await admin.api.rpc("elenco_utenti")).map((u) => u.id)).toContain(madreA.id);
+    // Ma non vede i bambini a cui non è collegato.
+    expect(valore(await admin.api.from("children").select("id"))).toEqual([]);
+  });
+
+  test("chi non ha fatto l'accesso non raggiunge nulla", async () => {
+    const api = nuovoCliente();
+    for (const t of [...TABELLE, "children", "child_members", "profiles", "invites", "password_links", "google_accounts"] as const) {
+      expect((await api.from(t).select("*")).error?.code, t).toBe("42501");
+    }
+    expect((await api.rpc("crea_bambino", { p_sigla: "x" })).error?.code).toBe("42501");
+    expect((await api.auth.signUp({ email: `x-${randomUUID()}@example.com`, password: "tre-parole-a-caso" })).error?.code)
+      .toBe("signup_disabled");
+  });
+
+  test("le funzioni riservate al server non sono raggiungibili da chi ha fatto l'accesso", async () => {
+    for (const f of ["leggi_invito", "usa_link_password", "ripristina_link_password"] as const) {
+      expect((await terapistaA.api.rpc(f, { p_token: "x" })).error?.code, f).toBe("42501");
+    }
+    expect((await terapistaA.api.rpc("utente_di_google", { p_google_id: "x" })).error?.code).toBe("42501");
+    expect((await terapistaA.api.rpc("collega_google", { p_user: madreA.id, p_google_id: "x" })).error?.code).toBe("42501");
+    expect((await terapistaA.api.from("google_accounts").select("*")).error?.code).toBe("42501");
+    expect((await terapistaA.api.from("password_links").select("*")).error?.code).toBe("42501");
+    expect((await terapistaA.api.from("invites").select("token_hash")).error?.code).toBe("42501");
+  });
+
+  test("il database rifiuta gli account non creati da un invito", async () => {
+    const email = `x-${randomUUID()}@example.com`;
+    expect((await server.auth.admin.createUser({ email, password: "tre-parole-a-caso", email_confirm: true })).error).not.toBeNull();
+    expect(sql(`select count(*) from auth.users where email = '${email}'`)).toBe("0");
+  });
+
+  test("ogni tabella ha la Row Level Security attiva", () => {
+    expect(sql(`select relname from pg_class where relnamespace = 'public'::regnamespace
+      and relkind in ('r','p') and not relrowsecurity`)).toBe("");
+  });
+});
+
+describe("inviti e collegamenti", () => {
+  let bambino: string;
+  beforeAll(async () => {
+    bambino = valore(await terapistaA.api.rpc("crea_bambino", { p_sigla: "Prova inviti" }));
+  });
+  const invita = async (p: Persona, ruolo: string) =>
+    valore(await p.api.rpc("crea_invito", { p_child: bambino, p_ruolo: ruolo }));
+  const accetta = (p: Persona, token: string) => p.api.rpc("accetta_invito", { p_token: token });
+
+  test("un invito vale una volta sola, anche se due persone lo usano insieme", async () => {
+    const token = await invita(terapistaA, "genitore");
+    const [x, y] = await Promise.all([creaPersona("Elio"), creaPersona("Fabia")]);
+    const esiti = await Promise.all([accetta(x, token), accetta(y, token)]);
+    expect(esiti.filter((e) => !e.error)).toHaveLength(1);
+    expect(esiti.find((e) => e.error)?.error?.message).toBe("invito_non_valido");
+  });
+
+  test("un invito scaduto, annullato o inventato non funziona", async () => {
+    const x = await creaPersona("Gino");
+    const scaduto = await invita(terapistaA, "genitore");
+    expect(valore(await server.rpc("leggi_invito", { p_token: scaduto }))).toBe("genitore");
+    sql(`update public.invites set scade_il = now() - interval '1 second' where child_id = '${bambino}' and usato_il is null`);
+    expect((await server.rpc("leggi_invito", { p_token: scaduto })).data).toBeNull();
+    expect((await accetta(x, scaduto)).error?.message).toBe("invito_non_valido");
+
+    const annullato = await invita(terapistaA, "genitore");
+    const { id } = valore(await terapistaA.api.from("invites").select("id")
+      .eq("child_id", bambino).is("usato_il", null).gt("scade_il", new Date().toISOString()).single());
+    expect((await terapistaB.api.rpc("annulla_invito", { p_invito: id })).error?.message).toBe("invito_non_valido");
+    valore({ ...(await terapistaA.api.rpc("annulla_invito", { p_invito: id })) });
+    expect((await accetta(x, annullato)).error?.message).toBe("invito_non_valido");
+    expect((await accetta(x, "inventato")).error?.message).toBe("invito_non_valido");
+  });
+
+  test("dura 7 giorni e il database conserva solo l'impronta del codice", async () => {
+    const token = await invita(terapistaA, "genitore");
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(sql(`select count(*) from public.invites where token_hash = '${token}'`)).toBe("0");
+    expect(sql(`select (scade_il - creato_il) = interval '7 days' from public.invites where child_id = '${bambino}' order by creato_il desc limit 1`)).toBe("t");
+  });
+
+  test("chi è già collegato non consuma l'invito", async () => {
+    const token = await invita(terapistaA, "genitore");
+    expect((await accetta(terapistaA, token)).error?.message).toBe("gia_collegato");
+    expect((await accetta(await creaPersona("Ida"), token)).error).toBeNull();
+  });
+
+  test("un terapista tolto perde subito l'accesso e i suoi inviti smettono di valere", async () => {
+    const collega = await creaPersona("Lia");
+    valore(await accetta(collega, await invita(terapistaA, "terapista")));
+    const portaSulRetro = await invita(collega, "terapista");
+    expect((await terapistaA.api.rpc("togli_persona", { p_child: bambino, p_user: collega.id })).error).toBeNull();
+    expect(valore(await collega.api.from("children").select("id"))).toEqual([]);
+    expect((await accetta(collega, portaSulRetro)).error?.message).toBe("invito_non_valido");
+  });
+
+  test("resta sempre almeno un terapista, anche se due si tolgono a vicenda", async () => {
+    expect((await terapistaA.api.rpc("togli_persona", { p_child: bambino, p_user: terapistaA.id })).error?.message)
+      .toBe("ultimo_terapista");
+    const collega = await creaPersona("Mara");
+    valore(await accetta(collega, await invita(terapistaA, "terapista")));
+    await Promise.all([
+      terapistaA.api.rpc("togli_persona", { p_child: bambino, p_user: collega.id }),
+      collega.api.rpc("togli_persona", { p_child: bambino, p_user: terapistaA.id }),
+    ]);
+    expect(sql(`select count(*) from public.child_members where child_id = '${bambino}' and ruolo = 'terapista'`)).toBe("1");
+  });
+});
+
+describe("link per la password", () => {
+  test("vale una volta, vale solo l'ultimo, e chiude gli accessi aperti", async () => {
+    const x = await creaPersona("Nora");
+    const primo = valore(await admin.api.rpc("crea_link_password", { p_user: x.id }));
+    const secondo = valore(await admin.api.rpc("crea_link_password", { p_user: x.id }));
+    expect((await server.rpc("usa_link_password", { p_token: primo })).data).toBeNull();
+    expect((await server.rpc("usa_link_password", { p_token: secondo })).data).toBe(x.id);
+    expect((await server.rpc("usa_link_password", { p_token: secondo })).data).toBeNull();
+    expect((await x.api.auth.refreshSession()).error).not.toBeNull();
+  });
+});
+
+describe("primo amministratore", () => {
+  test("nasce da un solo invito, e solo se non ce n'è già uno", async () => {
+    expect(() => sql("select private.crea_invito_amministratore()")).toThrow(/Esiste già un amministratore/);
+    sql(`update public.profiles set amministratore = false where id = '${admin.id}'`);
+    const altri = sql("select string_agg(id::text, ',') from public.profiles where amministratore").split(",").filter(Boolean);
+    sql("update public.profiles set amministratore = false where amministratore");
+    try {
+      const vecchio = sql("select private.crea_invito_amministratore()");
+      const token = sql("select private.crea_invito_amministratore()");
+      const x = await creaPersona("Prima");
+      expect((await x.api.rpc("accetta_invito", { p_token: vecchio })).error?.message).toBe("invito_non_valido");
+      const esito = await x.api.rpc("accetta_invito", { p_token: token });
+      expect([esito.error, esito.data]).toEqual([null, null]);
+      expect(valore(await x.api.from("profiles").select("ruolo_base, amministratore").eq("id", x.id).single()))
+        .toEqual({ ruolo_base: "terapista", amministratore: true });
+      expect((await madreA.api.rpc("accetta_invito", { p_token: token })).error?.message).toBe("invito_non_valido");
+      sql(`update public.profiles set amministratore = false where id = '${x.id}'`);
+    } finally {
+      for (const id of [admin.id, ...altri]) sql(`update public.profiles set amministratore = true where id = '${id}'`);
+    }
+  });
+});
+
+describe("eliminare un bambino", () => {
+  test("si rifiuta finché restano foto, poi cancella tutto", async () => {
+    const id = valore(await terapistaA.api.rpc("crea_bambino", { p_sigla: "Da eliminare" }));
+    await riempi(terapistaA, id);
+    expect((await terapistaA.api.rpc("elimina_bambino", { p_child: id })).error?.message).toBe("foto_presenti");
+    valore(await server.storage.from("foto").remove([deiBambini[id].file]));
+    expect((await terapistaA.api.rpc("elimina_bambino", { p_child: id })).error).toBeNull();
+    for (const t of [...TABELLE, "child_members", "invites"]) {
+      expect(sql(`select count(*) from public.${t} where child_id = '${id}'`), t).toBe("0");
+    }
+  });
+});

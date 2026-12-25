@@ -1,0 +1,171 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { creaPersona, PASSWORD, server } from "../tests/supabase-locale";
+import { sql } from "../tests/sql";
+
+// Con SCHERMATE=cartella salva le immagini delle pagine.
+const cartella = process.env.SCHERMATE;
+async function schermata(page: Page, nome: string) {
+  if (!cartella) return;
+  mkdirSync(cartella, { recursive: true });
+  await page.screenshot({ path: `${cartella}/${nome}.png`, fullPage: true, animations: "disabled" });
+}
+
+async function entra(page: Page, email: string, password = PASSWORD) {
+  await page.goto("/entra");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Entra", exact: true }).click();
+}
+
+test("dal terapista al genitore: invito, permessi, password, eliminazione", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const anna = await creaPersona("Anna");
+  sql(`update public.profiles set ruolo_base = 'terapista', amministratore = true where id = '${anna.id}'`);
+
+  await page.goto("/");
+  await expect(page).toHaveURL("/entra");
+  await schermata(page, "entra");
+  await entra(page, anna.email, "sbagliata");
+  await expect(page.getByText("Email o password non corrette")).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(anna.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Entra", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ciao Anna" })).toBeVisible();
+
+  const cookie = (await page.context().cookies()).filter((c) => c.name.startsWith("sb-"));
+  expect(cookie.length).toBeGreaterThan(0);
+  expect(cookie.every((c) => c.httpOnly)).toBe(true);
+
+  for (const nome of ["Leo", "Mia"]) {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Aggiungi un bambino" }).click();
+    await page.getByLabel("Iniziali o soprannome").fill(nome);
+    await page.getByRole("button", { name: "Aggiungi" }).click();
+    await expect(page.getByRole("heading", { name: nome, exact: true })).toBeVisible();
+  }
+  const indirizzoMia = page.url();
+  await page.goto("/");
+  await schermata(page, "bambini");
+
+  await page.getByRole("link", { name: /Leo/ }).click();
+  await page.getByRole("link", { name: "Invita una persona" }).click();
+  await page.getByText("Un genitore", { exact: true }).click();
+  await page.getByRole("button", { name: "Crea il link" }).click();
+  const link = (await page.locator(".link").textContent())!;
+  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:3000\/invito#[0-9a-f]{64}$/);
+  await schermata(page, "invita");
+
+  // Il genitore apre il link dal suo telefono e crea l'account.
+  const telefono = await browser.newContext();
+  const genitore = await telefono.newPage();
+  const email = `carlo-${randomUUID()}@example.com`;
+  await genitore.goto(link);
+  await expect(genitore.getByRole("heading", { name: "Ti hanno invitato su Agenda visiva" })).toBeVisible();
+  await schermata(genitore, "invito");
+  await genitore.getByLabel("Il tuo nome").fill("Carlo");
+  await genitore.getByLabel("Email").fill(email);
+  await genitore.getByLabel("Scegli una password").fill(PASSWORD);
+  await genitore.getByRole("button", { name: "Crea il mio account" }).click();
+  await expect(genitore.getByRole("heading", { name: "Leo", exact: true })).toBeVisible();
+  await expect(genitore.getByRole("link", { name: "Invita una persona" })).toHaveCount(0);
+
+  // Vede solo Leo: Mia non compare e il suo indirizzo non si apre.
+  await genitore.goto("/");
+  await expect(genitore.getByRole("link", { name: /Leo/ })).toBeVisible();
+  await expect(genitore.getByText("Mia")).toHaveCount(0);
+  await genitore.goto(indirizzoMia);
+  await expect(genitore.getByRole("heading", { name: "Questa pagina non c'è" })).toBeVisible();
+  expect((await genitore.request.get(`${indirizzoMia}/dati`)).status()).toBe(404);
+  await genitore.goto("/amministrazione");
+  await expect(genitore.getByRole("heading", { name: "Questa pagina non c'è" })).toBeVisible();
+
+  // Il link non funziona una seconda volta.
+  const altro = await (await browser.newContext()).newPage();
+  await altro.goto(link);
+  await expect(altro.getByRole("heading", { name: "L'invito non funziona" })).toBeVisible();
+
+  // Un genitore già registrato accetta un secondo invito con il suo account.
+  await page.goto(`${indirizzoMia}/invita`);
+  await page.getByText("Un genitore", { exact: true }).click();
+  await page.getByRole("button", { name: "Crea il link" }).click();
+  const secondo = (await page.locator(".link").textContent())!;
+  await altro.goto("/entra");
+  await altro.goto(secondo);
+  await altro.getByText("Ho già un account").click();
+  await altro.getByLabel("Email").fill(email);
+  await altro.getByLabel("Password").fill(PASSWORD);
+  await altro.getByRole("button", { name: "Entra e accetta l'invito" }).click();
+  await expect(altro.getByRole("heading", { name: "Mia", exact: true })).toBeVisible();
+
+  // Anna toglie Carlo da Mia.
+  await page.goto(indirizzoMia);
+  await schermata(page, "bambino");
+  const riga = page.getByRole("listitem").filter({ hasText: "Carlo" });
+  await riga.locator("summary").click();
+  await riga.getByRole("button", { name: "Togli Carlo" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Carlo" })).toHaveCount(0);
+  await altro.reload();
+  await expect(altro.getByRole("heading", { name: "Questa pagina non c'è" })).toBeVisible();
+
+  // Password dimenticata.
+  await page.goto("/amministrazione");
+  const carlo = page.getByRole("listitem").filter({ hasText: email });
+  await carlo.getByRole("button").click();
+  const reimposta = (await carlo.locator(".link").textContent())!;
+  await altro.goto(reimposta);
+  await altro.getByLabel("Nuova password").fill("una-password-nuova");
+  await altro.getByRole("button", { name: "Salva la password" }).click();
+  await expect(altro.getByText("Password cambiata")).toBeVisible();
+  await altro.context().clearCookies();
+  await entra(altro, email, "una-password-nuova");
+  await expect(altro.getByRole("heading", { name: "Ciao Carlo" })).toBeVisible();
+
+  // Cambio della propria password e uscita.
+  await altro.goto("/account");
+  await altro.getByLabel("Password attuale").fill("una-password-nuova");
+  await altro.getByLabel("Nuova password").fill(PASSWORD);
+  await altro.getByRole("button", { name: "Cambia password" }).click();
+  await expect(altro.getByText("Password cambiata")).toBeVisible();
+  await altro.reload();
+  await expect(altro.getByRole("heading", { name: "Il mio account" })).toBeVisible();
+  await altro.getByRole("button", { name: "Esci" }).click();
+  await expect(altro).toHaveURL("/entra");
+
+  // Eliminazione, foto comprese.
+  const mia = indirizzoMia.split("/").pop()!;
+  const foto = await server.storage.from("foto").upload(`${mia}/prova.jpg`, new Blob(["x"], { type: "image/jpeg" }));
+  expect(foto.error).toBeNull();
+  await page.goto(indirizzoMia);
+  const scaricati = await page.request.get(`${indirizzoMia}/dati`);
+  expect((await scaricati.json()).bambino.sigla).toBe("Mia");
+  await page.getByRole("link", { name: "Elimina" }).click();
+  await page.getByLabel(/Per confermare/).fill("no");
+  await page.getByRole("button", { name: "Elimina Mia per sempre" }).click();
+  await expect(page.getByText("scrivi esattamente: Mia")).toBeVisible();
+  await page.getByLabel(/Per confermare/).fill("mia");
+  await page.getByRole("button", { name: "Elimina Mia per sempre" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: /Mia/ })).toHaveCount(0);
+  expect(sql(`select count(*) from storage.objects where name like '${mia}/%'`)).toBe("0");
+});
+
+test("l'app è installabile e il pulsante Installa apre la richiesta di Chrome", async ({ page }) => {
+  await page.goto("/entra");
+  const cdp = await page.context().newCDPSession(page);
+  const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
+  // Le finestre dei test sono in incognito, dove Chrome non installa mai.
+  expect(installabilityErrors.filter((e) => e.errorId !== "in-incognito")).toEqual([]);
+
+  await page.evaluate(() => {
+    const evento = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: async () => { document.title = "richiesta aperta"; },
+      userChoice: Promise.resolve({ outcome: "accepted" }),
+    });
+    window.dispatchEvent(evento);
+  });
+  await page.getByRole("button", { name: "Installa" }).click();
+  await expect(page).toHaveTitle("richiesta aperta");
+  await expect(page.getByText("App in installazione")).toBeVisible();
+});
