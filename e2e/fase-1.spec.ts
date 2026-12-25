@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import { creaPersona, PASSWORD, server } from "../tests/supabase-locale";
 import { sql } from "../tests/sql";
 
@@ -143,7 +144,7 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   expect(foto.error).toBeNull();
   await page.goto(indirizzoMia);
   const scaricati = await page.request.get(`${indirizzoMia}/dati`);
-  expect((await scaricati.json()).bambino.sigla).toBe("Mia");
+  expect(JSON.parse(strFromU8(unzipSync(await scaricati.body())["dati.json"])).bambino.sigla).toBe("Mia");
   await page.getByRole("link", { name: "Elimina" }).click();
   await page.getByLabel(/Per confermare/).fill("no");
   await page.getByRole("button", { name: "Elimina Mia per sempre" }).click();

@@ -68,7 +68,7 @@ html { overflow-x: clip; }
 .striscia span:nth-child(4) { background: #b9a5ea; transform: rotate(3deg); animation-delay: 0.24s; }
 .striscia svg { width: 74%; height: 74%; }
 @keyframes appendi { from { opacity: 0; transform: translateY(-28px) rotate(0); } }
-@media (prefers-reduced-motion: reduce) { .striscia span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .striscia span, .carte .salvata .carta { animation: none; } }
 
 /* Moduli e pulsanti */
 form { margin: 0; }
@@ -159,3 +159,80 @@ button.google { width: 100%; gap: 0.75rem; border-color: #857a9c; color: var(--i
 button.google svg { width: 24px; height: 24px; flex: none; }
 .oppure { display: flex; align-items: center; gap: 0.9rem; margin: 1.25rem 0; color: var(--tenue); font-size: 1rem; }
 .oppure::before, .oppure::after { content: ""; flex: 1; border-top: 2px solid var(--linea); }
+
+/* Carte del vocabolario: gialle le cose, azzurre i luoghi, corallo le persone */
+.cosa { --tinta: #ffd35c; --tinta-chiara: #fff0c4; }
+.dove { --tinta: #a9d8f8; --tinta-chiara: #e0f1fd; }
+.chi { --tinta: #ffb7a6; --tinta-chiara: #ffe6df; }
+.carta {
+  display: block; width: 100%; aspect-ratio: 1; padding: 6px; border-radius: 20px;
+  background: var(--tinta); box-shadow: 0 4px 0 #2a165026;
+}
+.carta img { display: block; width: 100%; height: 100%; border-radius: 14px; background: #fff; object-fit: cover; }
+.carta img.arasaac { object-fit: contain; padding: 6%; }
+.carta .vuota {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 14px;
+  background: var(--tinta-chiara); border: 3px dashed #6b5f80; color: #6b5f80;
+}
+.carta .vuota svg { width: 40%; height: 40%; }
+
+.schede { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 1.25rem; }
+.schede a {
+  display: grid; place-items: center; align-content: center; min-height: 64px; padding: 0.35rem; border-radius: 16px;
+  background: var(--tinta-chiara); color: var(--inchiostro); font-weight: 700; line-height: 1.2; text-align: center;
+  text-decoration: none; border: 3px solid transparent;
+}
+.schede a[aria-current] { background: var(--tinta); border-color: var(--viola); }
+.schede small { font-weight: 400; font-size: 1rem; }
+
+.carte { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.500rem, 1fr)); gap: 1.1rem 0.9rem; }
+.carte li { scroll-margin-top: 1rem; }
+.carte a { display: block; color: inherit; text-decoration: none; text-align: center; border-radius: 20px; }
+.carte a:hover .carta { box-shadow: 0 4px 0 var(--viola); }
+.carte a:active .carta { transform: translateY(3px); box-shadow: 0 1px 0 #2a165026; }
+.carte strong { display: block; margin-top: 0.6rem; line-height: 1.25; overflow-wrap: anywhere; }
+.carte .salvata .carta { animation: appendi 0.5s cubic-bezier(0.3, 1.5, 0.6, 1); outline: 4px solid var(--viola); outline-offset: 2px; }
+
+.in-mostra { display: flex; flex-wrap: wrap; align-items: center; gap: 1.1rem; }
+.in-mostra .carta { flex: 0 0 11rem; width: 11rem; }
+.in-mostra > div { flex: 1 1 10rem; }
+
+.mazzo {
+  display: block; margin: 0 0 1rem; padding: 1.1rem; border-radius: 22px; background: var(--viola); color: #fff; text-decoration: none;
+}
+.mazzo:hover { background: var(--viola-scuro); }
+.mazzo strong { display: block; font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; }
+.mazzo .tenue { color: #e9e0f8; }
+.mazzo .mano { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin-top: 1rem; }
+.mazzo .carta { padding: 4px; border-radius: 16px; }
+.mazzo .carta img { border-radius: 12px; }
+
+.scelta.tre { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.scelta.tre label { background: var(--tinta-chiara); padding: 0.6rem 0.3rem; line-height: 1.2; }
+.scelta.tre label:has(:checked) { background: var(--tinta); color: var(--inchiostro); }
+.scelta.tre small { display: block; margin-top: 0.2rem; font-weight: 400; font-size: 0.95rem; }
+
+.cerca { display: flex; gap: 0.6rem; margin-bottom: 1.1rem; }
+.cerca input { flex: 1; margin: 0; }
+.simboli { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.500rem, 1fr)); gap: 0.6rem; }
+.simboli button {
+  display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: 100%; padding: 0.4rem; border-color: var(--linea); color: var(--inchiostro);
+  font-weight: 400; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere;
+}
+.simboli button:hover { border-color: var(--viola); }
+.simboli button[aria-busy="true"] { opacity: 1; border-color: var(--viola); background: var(--viola-chiaro); }
+.simboli img { display: block; width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 0.25rem; background: #fff; border-radius: 10px; }
+
+.pulsante.foto { position: relative; gap: 0.6rem; min-height: 64px; }
+.pulsante.foto svg { flex: none; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.pulsante.foto input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.pulsante.foto:has(:focus-visible) { outline: 4px solid #8a5fd6; outline-offset: 2px; }
+.ritaglia { max-width: 24rem; }
+.riquadro {
+  position: relative; aspect-ratio: 1; overflow: hidden; margin-bottom: 1.1rem; border-radius: 20px; background: #231b33;
+  border: 6px solid var(--giallo); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+}
+.riquadro:active { cursor: grabbing; }
+.riquadro img { position: absolute; max-width: none; height: auto; pointer-events: none; -webkit-touch-callout: none; }
+input[type="range"] { padding: 0; min-height: 48px; border: 0; background: none; accent-color: var(--viola); }
+.crediti { margin-top: 2.5rem; color: var(--tenue); font-size: 0.95rem; }

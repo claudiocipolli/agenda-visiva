@@ -50,3 +50,9 @@ export function problemaSigla(valore: string): string | null {
   if (valore.length > 30) return "Usa al massimo 30 caratteri.";
   return null;
 }
+
+export function problemaParola(valore: string): string | null {
+  if (!valore) return "Scrivi una parola, per esempio “piscina”.";
+  if (valore.length > 60) return "Usa al massimo 60 caratteri.";
+  return null;
+}
