@@ -282,6 +282,9 @@ isOneToOne: false
 "crea_invito":
 { Args: { "p_child": string,"p_ruolo": string }; Returns: string
                            },
+"crea_invito_terapista":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "crea_link_password":
 { Args: { "p_user": string }; Returns: string
                            },

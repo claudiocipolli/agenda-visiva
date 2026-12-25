@@ -151,6 +151,42 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   expect(sql(`select count(*) from storage.objects where name like '${mia}/%'`)).toBe("0");
 });
 
+test("l'amministratore invita una logopedista, che lavora in modo indipendente", async ({ page, browser }) => {
+  const dario = await creaPersona("Dario");
+  sql(`update public.profiles set ruolo_base = 'terapista', amministratore = true where id = '${dario.id}'`);
+  await entra(page, dario.email);
+  await page.getByRole("link", { name: "Invita una logopedista" }).click();
+  await page.getByRole("button", { name: "Crea il link per una logopedista" }).click();
+  const link = (await page.locator(".link").first().textContent())!;
+  await schermata(page, "invita-logopedista");
+
+  // Chi crea il link e lo apre per sbaglio non lo consuma.
+  const prova = await page.context().newPage();
+  await prova.goto(link);
+  await prova.getByRole("button", { name: "Accetta l'invito" }).click();
+  await expect(prova.getByText("Sei già terapista su Agenda visiva")).toBeVisible();
+
+  const olga = await (await browser.newContext()).newPage();
+  await olga.goto(link);
+  await expect(olga.getByText("Avrai il tuo spazio di lavoro")).toBeVisible();
+  await schermata(olga, "invito-logopedista");
+  await olga.getByLabel("Il tuo nome").fill("Olga");
+  await olga.getByLabel("Email").fill(`olga-${randomUUID()}@example.com`);
+  await olga.getByLabel("Scegli una password").fill(PASSWORD);
+  await olga.getByRole("button", { name: "Crea il mio account" }).click();
+  await expect(olga.getByRole("heading", { name: "Ciao Olga" })).toBeVisible();
+  await expect(olga.getByRole("link", { name: "Invita una logopedista" })).toHaveCount(0);
+  await olga.getByRole("link", { name: "Aggiungi un bambino" }).click();
+  await olga.getByLabel("Iniziali o soprannome").fill("Zoe");
+  await olga.getByRole("button", { name: "Aggiungi" }).click();
+  await expect(olga.getByRole("link", { name: "Invita una persona" })).toBeVisible();
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Ciao Dario" })).toBeVisible();
+  await expect(page.getByText("Zoe")).toHaveCount(0);
+  expect((await page.goto(olga.url()))!.status()).toBe(404);
+});
+
 test("l'app è installabile e il pulsante Installa apre la richiesta di Chrome", async ({ page }) => {
   await page.goto("/entra");
   const cdp = await page.context().newCDPSession(page);

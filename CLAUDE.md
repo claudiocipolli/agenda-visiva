@@ -26,7 +26,8 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - "Elimina bambino" cancella anche le foto. "Scarica i dati" va esteso ai file delle foto nella fase 2.
 - Nessun tracciamento di terzi, nessun dato personale nei log o negli errori.
 - Ogni permesso nuovo ha un test in `tests/permessi.test.ts` che chiama direttamente l'API.
-- Gli inviti li crea solo un terapista del bambino; i link per la password solo un amministratore, che però non vede i bambini a cui non è collegato.
+- Gli inviti a un bambino li crea solo un suo terapista. L'amministratore invita i terapisti **senza alcun bambino** (`crea_invito_terapista`): la logopedista è indipendente, aggiunge i suoi bambini e invita lei i genitori. Regola voluta da Claudio.
+- Solo l'amministratore crea i link per la password. Non vede i bambini a cui non è collegato.
 - "Continua con Google" (`src/lib/google.ts`) non usa il provider di Supabase: un account nasce solo con un invito valido. Si riconosce dall'identificativo Google, mai dall'email: chi ha già una password collega Google da "Il mio account".
 - Il database rifiuta gli account senza `app_metadata.creato_da_invito`, quindi anche quelli creati dal pannello. Il primo account nasce da `select private.crea_invito_amministratore();`, link `/invito#<codice>`.
 - L'ultimo terapista di un bambino non si può togliere.
