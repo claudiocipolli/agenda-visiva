@@ -111,6 +111,7 @@ test("simboli: proposta, precedenza del dizionario, ricerca, interruzione", asyn
   expect(stato.cercate.length).toBeGreaterThan(0);
   expect(stato.cercate.join(" ")).not.toMatch(/leo|marta/i);
 
+  expect((await page.request.get("/simboli/4695")).status()).toBe(200);
   // ARASAAC interrotto: la parola si salva lo stesso, i simboli già visti restano.
   stato.spento = true;
   await aggiungi(page, bambino, "cosa", "Aquilone");

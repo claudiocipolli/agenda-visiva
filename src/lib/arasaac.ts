@@ -61,8 +61,11 @@ const SETTIMANA = 7 * 24 * 60 * 60;
  * Il disegno di un simbolo. La copia si aggiorna ogni settimana; se ARASAAC non risponde,
  * Next continua a servire l'ultima ricevuta.
  */
-export function scaricaDisegno(id: number): Promise<Response> {
-  return fetch(`${indirizzi().disegni}/${id}/${id}_300.png`, {
+export async function scaricaDisegno(id: number): Promise<Response> {
+  const scarica = (misura: 300 | 500) => fetch(`${indirizzi().disegni}/${id}/${id}_${misura}.png`, {
     next: { revalidate: SETTIMANA }, signal: AbortSignal.timeout(10_000),
   });
+  const piccolo = await scarica(300);
+  // Ad alcuni simboli, come "merenda" (4695), manca la misura piccola.
+  return piccolo.status === 404 ? scarica(500) : piccolo;
 }

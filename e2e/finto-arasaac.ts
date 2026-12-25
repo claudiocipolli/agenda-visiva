@@ -33,7 +33,9 @@ export async function avviaFintoArasaac() {
   const server = createServer((richiesta, risposta) => {
     if (stato.spento) return void risposta.writeHead(503).end();
     const percorso = decodeURIComponent(richiesta.url!);
-    const disegnato = percorso.match(/^\/pictograms\/(\d+)\/\1_300\.png$/);
+    const disegnato = percorso.match(/^\/pictograms\/(\d+)\/\1_(300|500)\.png$/);
+    // Come nell'archivio vero, a "merenda" manca la misura da 300.
+    if (disegnato?.[1] === "4695" && disegnato[2] === "300") return void risposta.writeHead(404).end();
     if (disegnato) return void risposta.writeHead(200, { "content-type": "image/png" }).end(disegno(Number(disegnato[1])));
     const parola = percorso.match(/^\/api\/pictograms\/it\/(?:bestsearch|search)\/([^/]+)$/)?.[1];
     if (parola) stato.cercate.push(parola);
