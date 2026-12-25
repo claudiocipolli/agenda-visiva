@@ -13,7 +13,7 @@ export default async function Elimina({ params }: PageProps<"/bambini/[id]/elimi
     <>
       <Testata />
       <main>
-        <Link className="indietro" href={`/bambini/${id}`}>Torna a {sigla}</Link>
+        <Link className="indietro" href={`/bambini/${id}/persone`}>Torna a {sigla}</Link>
         <h1>Eliminare {sigla}?</h1>
         <p>
           Cancelli agenda, vocabolario e foto per tutte le persone collegate. Non si può annullare.

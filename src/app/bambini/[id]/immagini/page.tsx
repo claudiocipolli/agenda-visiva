@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Carta } from "@/componenti/carta";
 import { Modulo } from "@/componenti/modulo";
-import { Testata } from "@/componenti/testata";
+import { BarraBambino, TestataBambino } from "@/componenti/testata";
 import { cambiaSceltaAutomatica } from "@/lib/azioni-immagini";
 import { richiediBambino } from "@/lib/bambino";
 import { CATEGORIE, eCategoria, NOME_CATEGORIA, type Categoria } from "@/lib/immagini";
@@ -21,14 +21,25 @@ export default async function Immagini({ params, searchParams }: PageProps<"/bam
   const { categoria: chiesta, salvata } = await searchParams;
   const categoria = eCategoria(chiesta) ? chiesta : "cosa";
   const voci = await leggiVocabolario(id);
+  const mancanti = voci.filter((v) => !v.immagine);
   const visibili = voci.filter((v) => v.categoria === categoria);
 
   return (
     <>
-      <Testata />
-      <main>
-        <Link className="indietro" href={`/bambini/${id}`}>Torna a {sigla}</Link>
+      <TestataBambino sigla={sigla} />
+      <main className="con-barra">
         <h1>Le immagini di {sigla}</h1>
+        {mancanti.length > 0 && (
+          <section className="da-scegliere">
+            <h2>{mancanti.length === 1 ? "Manca 1 immagine" : `Mancano ${mancanti.length} immagini`}</h2>
+            <p>Tocca una parola per sceglierla. Puoi farlo quando vuoi.</p>
+            <ul className="elenco">
+              {mancanti.map((v) => (
+                <li key={v.id}><Link className={v.categoria} href={`/bambini/${id}/immagini/${v.id}`}>{v.parola}</Link></li>
+              ))}
+            </ul>
+          </section>
+        )}
         <nav className="schede" aria-label="Tipo di immagini">
           {CATEGORIE.map((c) => (
             <Link key={c} className={c} href={`/bambini/${id}/immagini?categoria=${c}`} aria-current={c === categoria ? "page" : undefined} replace>
@@ -68,6 +79,7 @@ export default async function Immagini({ params, searchParams }: PageProps<"/bam
         )}
         <Crediti />
       </main>
+      <BarraBambino id={id} attiva="immagini" mancanti={mancanti.length} />
     </>
   );
 }

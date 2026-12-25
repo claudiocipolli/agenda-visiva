@@ -117,6 +117,101 @@ describe("un genitore di A davanti ai dati di B", () => {
   });
 });
 
+describe("attività", () => {
+  let bambino: string;
+  const dati = (altro: object = {}) => ({
+    data: "2026-01-13", inizio: "17:00", fine: null, momento: null, ripeti: true, fino_al: null,
+    voci: [{ parola: "Calcio", categoria: "cosa" }, { parola: "Parco", categoria: "dove" }], ...altro,
+  });
+  const crea = async (altro: object = {}) =>
+    valore(await terapistaA.api.rpc("crea_attivita", { p_child: bambino, p_attivita: [dati(altro)] }))[0];
+  const modifica = (id: string, versione: number, altro: object = {}, soloData?: string) =>
+    terapistaA.api.rpc("modifica_attivita", {
+      p_child: bambino, p_attivita: id, p_versione: versione, p_dati: dati(altro), p_solo_data: soloData });
+  const elimina = (id: string, versione: number, soloData?: string) =>
+    terapistaA.api.rpc("elimina_attivita", { p_child: bambino, p_attivita: id, p_versione: versione, p_solo_data: soloData });
+  const eccezioni = async (id: string) =>
+    valore(await terapistaA.api.from("activity_exceptions").select("data, tipo").eq("activity_id", id).order("data"));
+  const esiste = async (id: string) =>
+    valore(await terapistaA.api.from("activities").select("id").eq("id", id)).length === 1;
+  beforeAll(async () => {
+    bambino = valore(await terapistaA.api.rpc("crea_bambino", { p_sigla: "Prova attività" }));
+  });
+
+  test("chi non è collegato non crea, non modifica e non elimina", async () => {
+    const { attivita } = deiBambini[B];
+    const p_dati = dati();
+    expect((await madreA.api.rpc("crea_attivita", { p_child: B, p_attivita: [p_dati] })).error?.code).toBe("42501");
+    for (const p_child of [A, B]) {
+      expect((await madreA.api.rpc("modifica_attivita", { p_child, p_attivita: attivita, p_versione: 1, p_dati })).error?.message)
+        .toBe("attivita_non_trovata");
+      expect((await madreA.api.rpc("elimina_attivita", { p_child, p_attivita: attivita, p_versione: 1 })).error?.message)
+        .toBe("attivita_non_trovata");
+    }
+    const fuori = nuovoCliente();
+    expect((await fuori.rpc("crea_attivita", { p_child: B, p_attivita: [p_dati] })).error?.code).toBe("42501");
+    expect((await fuori.rpc("modifica_attivita", { p_child: B, p_attivita: attivita, p_versione: 1, p_dati })).error?.code).toBe("42501");
+    expect((await fuori.rpc("elimina_attivita", { p_child: B, p_attivita: attivita, p_versione: 1 })).error?.code).toBe("42501");
+  });
+
+  test("la stessa parola usa sempre la stessa voce, e un errore non salva nulla", async () => {
+    await crea();
+    await crea({ voci: [{ parola: " calcio ", categoria: "cosa" }, { parola: "Calcio", categoria: "cosa" }] });
+    const voci = () => terapistaA.api.from("vocabulary").select("parola").eq("child_id", bambino).order("parola");
+    expect(valore(await voci())).toEqual([{ parola: "Calcio" }, { parola: "Parco" }]);
+    const quante = async () => valore(await terapistaA.api.from("activities").select("id").eq("child_id", bambino)).length;
+    const prima = await quante();
+    const nuova = dati({ voci: [{ parola: "Nuoto", categoria: "cosa" }] });
+    expect((await terapistaA.api.rpc("crea_attivita", { p_child: bambino, p_attivita: [nuova, dati({ voci: [] })] })).error?.message)
+      .toBe("attivita_vuota");
+    expect(await quante()).toBe(prima);
+    expect(valore(await voci())).toHaveLength(2);
+  });
+
+  test("chi salva per secondo viene fermato", async () => {
+    const id = await crea();
+    const esiti = await Promise.all([modifica(id, 1, { inizio: "18:00" }), modifica(id, 1, { inizio: "19:00" })]);
+    expect(esiti.map((e) => e.error?.message ?? "salvata").sort()).toEqual(["modificata_da_altri", "salvata"]);
+    expect((await elimina(id, 1)).error?.message).toBe("modificata_da_altri");
+    expect((await terapistaA.api.from("activities").update({ versione: 1 }).eq("id", id)).error?.code).toBe("42501");
+    expect((await elimina(id, 2)).error).toBeNull();
+    expect((await modifica(id, 2)).error?.message).toBe("attivita_non_trovata");
+  });
+
+  test("si salta o si modifica una sola data", async () => {
+    const id = await crea();
+    expect((await elimina(id, 1, "2026-01-20")).error).toBeNull();
+    const sostitutiva = valore(await modifica(id, 1, { data: "2026-01-28", inizio: "10:00" }, "2026-01-27"));
+    expect(valore(await terapistaA.api.from("activities").select("data, ripeti_settimanale").eq("id", sostitutiva).single()))
+      .toEqual({ data: "2026-01-28", ripeti_settimanale: false });
+    const attese = [{ data: "2026-01-20", tipo: "saltata" }, { data: "2026-01-27", tipo: "modificata" }];
+    expect(await eccezioni(id)).toEqual(attese);
+    // Due persone sulla stessa data: la seconda viene fermata. Una data che non è della serie non vale.
+    expect((await modifica(id, 1, {}, "2026-01-27")).error?.message).toBe("modificata_da_altri");
+    expect((await elimina(id, 1, "2026-01-20")).error?.message).toBe("modificata_da_altri");
+    expect((await modifica(id, 1, {}, "2026-01-29")).error?.message).toBe("attivita_non_trovata");
+
+    // Tolta la versione modificata, l'originale non ricompare.
+    expect((await elimina(sostitutiva, 1)).error).toBeNull();
+    expect((await eccezioni(id))[1]).toEqual({ data: "2026-01-27", tipo: "saltata" });
+  });
+
+  test("cambiando la serie, le date saltate la seguono e quelle fuori spariscono", async () => {
+    const id = await crea();
+    await elimina(id, 1, "2026-01-20");
+    const sostitutiva = valore(await modifica(id, 1, {}, "2026-02-10"));
+    expect((await modifica(id, 1, { data: "2026-01-15" })).error).toBeNull(); // Da martedì a giovedì.
+    expect((await eccezioni(id)).map((e) => e.data)).toEqual(["2026-01-22", "2026-02-12"]);
+    expect((await modifica(id, 2, { data: "2026-01-15", fino_al: "2026-01-29" })).error).toBeNull();
+    expect((await eccezioni(id)).map((e) => e.data)).toEqual(["2026-01-22"]);
+    expect(await esiste(sostitutiva)).toBe(false);
+
+    const altra = valore(await modifica(id, 3, {}, "2026-01-29"));
+    expect((await elimina(id, 3)).error).toBeNull();
+    expect([await esiste(id), await esiste(altra)]).toEqual([false, false]);
+  });
+});
+
 describe("ruoli", () => {
   test("nessuno cambia il proprio ruolo o diventa amministratore", async () => {
     for (const campi of [{ amministratore: true }, { ruolo_base: "terapista" }]) {

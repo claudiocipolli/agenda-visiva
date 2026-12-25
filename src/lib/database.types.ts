@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "activities": {
                   Row: {
-                    "child_id": string,"creato_da": string | null,"creato_il": string,"data": string,"fine": string | null,"fino_al": string | null,"id": string,"inizio": string | null,"momento": string | null,"ripeti_settimanale": boolean
+                    "child_id": string,"creato_da": string | null,"creato_il": string,"data": string,"fine": string | null,"fino_al": string | null,"id": string,"inizio": string | null,"momento": string | null,"ripeti_settimanale": boolean,"versione": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "child_id": string,"creato_da"?: string | null,"creato_il"?: string,"data": string,"fine"?: string | null,"fino_al"?: string | null,"id"?: string,"inizio"?: string | null,"momento"?: string | null,"ripeti_settimanale"?: boolean
+                    "child_id": string,"creato_da"?: string | null,"creato_il"?: string,"data": string,"fine"?: string | null,"fino_al"?: string | null,"id"?: string,"inizio"?: string | null,"momento"?: string | null,"ripeti_settimanale"?: boolean,"versione"?: number
                   }
                   Update: {
-                    "child_id"?: string,"creato_da"?: string | null,"creato_il"?: string,"data"?: string,"fine"?: string | null,"fino_al"?: string | null,"id"?: string,"inizio"?: string | null,"momento"?: string | null,"ripeti_settimanale"?: boolean
+                    "child_id"?: string,"creato_da"?: string | null,"creato_il"?: string,"data"?: string,"fine"?: string | null,"fino_al"?: string | null,"id"?: string,"inizio"?: string | null,"momento"?: string | null,"ripeti_settimanale"?: boolean,"versione"?: number
                   }
                   Relationships: [
                     {
@@ -276,6 +276,9 @@ isOneToOne: false
 "collega_google":
 { Args: { "p_google_id": string,"p_user": string }; Returns: undefined
                            },
+"crea_attivita":
+{ Args: { "p_attivita": Json,"p_child": string }; Returns: (string)[]
+                           },
 "crea_bambino":
 { Args: { "p_sigla": string }; Returns: string
                            },
@@ -293,6 +296,9 @@ isOneToOne: false
               "amministratore": boolean,"email": string,"id": string,"nome": string,"ruolo_base": string
             }[]
                            },
+"elimina_attivita":
+{ Args: { "p_attivita": string,"p_child": string,"p_solo_data"?: string,"p_versione": number }; Returns: undefined
+                           },
 "elimina_bambino":
 { Args: { "p_child": string }; Returns: undefined
                            },
@@ -303,6 +309,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "ha_google": boolean,"ha_password": boolean
             }[]
+                           },
+"modifica_attivita":
+{ Args: { "p_attivita": string,"p_child": string,"p_dati": Json,"p_solo_data"?: string,"p_versione": number }; Returns: string
                            },
 "registra_terapista":
 { Args: { "p_google_id": string,"p_user": string }; Returns: undefined

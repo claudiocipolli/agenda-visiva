@@ -51,6 +51,7 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   await schermata(page, "bambini");
 
   await page.getByRole("link", { name: /Leo/ }).click();
+  await page.getByRole("link", { name: "Persone" }).click();
   await page.getByRole("link", { name: "Invita una persona" }).click();
   await page.getByText("Un genitore", { exact: true }).click();
   await page.getByRole("button", { name: "Crea il link" }).click();
@@ -74,6 +75,8 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   await genitore.getByLabel("Ripeti la password").fill(PASSWORD);
   await genitore.getByRole("button", { name: "Crea il mio account" }).click();
   await expect(genitore.getByRole("heading", { name: "Leo", exact: true })).toBeVisible();
+  await genitore.getByRole("link", { name: "Persone" }).click();
+  await expect(genitore.getByRole("heading", { name: "Chi segue Leo" })).toBeVisible();
   await expect(genitore.getByRole("link", { name: "Invita una persona" })).toHaveCount(0);
 
   // Vede solo Leo: Mia non compare e il suo indirizzo non si apre.
@@ -105,7 +108,7 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   await expect(altro.getByRole("heading", { name: "Mia", exact: true })).toBeVisible();
 
   // Anna toglie Carlo da Mia.
-  await page.goto(indirizzoMia);
+  await page.goto(`${indirizzoMia}/persone`);
   await schermata(page, "bambino");
   const riga = page.getByRole("listitem").filter({ hasText: "Carlo" });
   await riga.locator("summary").click();
@@ -142,7 +145,7 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   const mia = indirizzoMia.split("/").pop()!;
   const foto = await server.storage.from("foto").upload(`${mia}/prova.jpg`, new Blob(["x"], { type: "image/jpeg" }));
   expect(foto.error).toBeNull();
-  await page.goto(indirizzoMia);
+  await page.goto(`${indirizzoMia}/persone`);
   const scaricati = await page.request.get(`${indirizzoMia}/dati`);
   expect(JSON.parse(strFromU8(unzipSync(await scaricati.body())["dati.json"])).bambino.sigla).toBe("Mia");
   await page.getByRole("link", { name: "Elimina" }).click();
@@ -202,6 +205,7 @@ test("l'amministratore invita una logopedista, che lavora in modo indipendente",
   await olga.getByRole("link", { name: "Aggiungi un bambino" }).click();
   await olga.getByLabel("Iniziali o soprannome").fill("Zoe");
   await olga.getByRole("button", { name: "Aggiungi" }).click();
+  await olga.getByRole("link", { name: "Persone" }).click();
   await expect(olga.getByRole("link", { name: "Invita una persona" })).toBeVisible();
 
   await page.goto("/");

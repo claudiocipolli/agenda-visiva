@@ -4,6 +4,8 @@ export type RuoloInvito = Ruolo | "terapista_indipendente" | "amministratore";
 export const NOME_RUOLO: Record<Ruolo, string> = { terapista: "Terapista", genitore: "Genitore" };
 export const PASSWORD_MINIMA = 10;
 
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** Esito di un'operazione, mostrato accanto al pulsante. */
 export type Esito = { errore?: string; fatto?: string; link?: string };
 
@@ -17,13 +19,16 @@ const FRASI: Record<string, string> = {
   google_senza_account: "Questo account Google non ha ancora un profilo. Se sei un terapista, crealo qui sotto con “Continua con Google”. Se sei un genitore, apri il link di invito che hai ricevuto.",
   google_da_collegare: "Con questa email hai già un account con password. Entra con la password, poi collega Google dalla pagina “Il mio account”.",
   google_gia_usato: "Questo account Google è già collegato a un'altra persona.",
+  attivita_vuota: "Scrivi almeno che cosa si fa, per esempio “calcio”.",
+  attivita_non_trovata: "Questa attività non c'è più: forse l'ha eliminata un'altra persona. Torna al calendario per vedere com'è adesso.",
+  modificata_da_altri: "Nel frattempo un'altra persona ha cambiato questa attività, quindi non ho salvato.",
   ultimo_terapista: "Non puoi togliere l'ultimo terapista. Prima invitane un altro.",
 };
 
 /** Traduce gli errori previsti del database; gli altri diventano un messaggio generico. */
-export function fraseErrore(errore: { message: string } | null | undefined): string {
+export function fraseErrore(errore: { message: string; code?: string } | null | undefined): string {
   return (
-    (errore && FRASI[errore.message]) ??
+    (errore && FRASI[errore.code === "42501" ? "non_permesso" : errore.message]) ??
     "Qualcosa non ha funzionato e non è stato salvato nulla. Controlla la connessione e riprova."
   );
 }

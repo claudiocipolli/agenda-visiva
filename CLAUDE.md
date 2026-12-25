@@ -46,12 +46,20 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - Mandare solo la parola dell'attività, mai nomi o dati personali.
 - Crediti obbligatori a piè di pagina nel PDF: "Pittogrammi: Sergio Palao. Origine: ARASAAC (arasaac.org). Licenza: CC BY-NC-SA. Proprietà: Governo di Aragona (Spagna)."
 
+## Calendario e attività
+
+- Regola di Claudio: prima si crea l'attività scrivendo le parole, le immagini si scelgono dopo e **non bloccano mai il salvataggio**. Aprendo un bambino si vede il calendario, in stile Google Calendar (è solo l'aspetto: nessuna sincronizzazione).
+- `/bambini/<id>` è il calendario; immagini e persone stanno nella barra in basso (`BarraBambino`).
+- Si scrive solo con `crea_attivita`, `modifica_attivita`, `elimina_attivita` (security invoker, in un'operazione sola). `versione` cresce a ogni modifica: chi salva per secondo viene avvisato e sceglie.
+- Modificare una sola data di una serie crea un'attività sostitutiva, collegata in `activity_exceptions`. Eliminandola la data resta saltata.
+- Date e ore viaggiano come testo ("2026-01-31", "17:30"); "oggi" è quello italiano (`adesso`). Logica in `src/lib/calendario.ts`, controlli in `bozza.ts`, frasi in `testo-libero.ts` (tutto sul telefono, senza AI, sempre con conferma).
+- I simboli si propongono dopo la risposta (`after`), e solo per le parole senza immagine.
+
 ## Stile
 
 - Prima il telefono. Un'azione principale per schermata, pulsanti di almeno 48 px, contrasto alto, uso da tastiera.
 - Grafica curata: viola, carte colorate come quelle appese al muro, carattere Atkinson Hyperlegible. Marchio e icona nascono da `src/componenti/marchio.tsx`.
 - Errori in parole chiare, con cosa fare (`src/lib/regole.ts`).
-- Se due persone modificano la stessa attività, avvisare chi salva per secondo (fase 3).
 
 ## Comandi
 
@@ -59,7 +67,7 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 npx supabase start     # database locale (serve Docker); i valori vanno in .env.local
 npm run dev
 npm run typecheck && npm run lint
-npm test               # permessi e immagini, sul database locale
+npm test               # permessi, attività, calendario e immagini, sul database locale
 npm run build && npm run test:e2e
 npm run db:reset       # riapplica le migrazioni
 npm run db:tipi        # rigenera src/lib/database.types.ts
@@ -73,7 +81,7 @@ La applica Claude con il connettore Supabase: Claudio non vuole incollare SQL. L
 
 1. **Base**: accesso, inviti, permessi, app installabile (anticipata). *In prova.*
 2. **Immagini**: vocabolario, ricerca ARASAAC, foto dal telefono. *In prova.*
-3. **Attività**: modulo guidato, testo libero con conferma, ripetizioni, viste giorno e settimana.
+3. **Attività**: modulo guidato, testo libero con conferma, ripetizioni, viste giorno e settimana. *In prova.*
 4. **Aspetto e PDF**: livelli, impostazioni, anteprima, esportazione (predefinita: solo immagini).
 5. **Pubblicazione**: prova completa su Android e iPhone con due account; piani a pagamento prima dei dati veri.
 6. **Rifinitura**: `.ics`, copia di una settimana, duplicazione delle impostazioni.

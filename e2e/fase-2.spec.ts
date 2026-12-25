@@ -69,7 +69,7 @@ test("simboli: proposta, precedenza del dizionario, ricerca, interruzione", asyn
   const { persona, bambino } = await conBambino("Anna", "Leo");
   await entra(page, persona);
   await page.getByRole("link", { name: /Leo/ }).click();
-  await page.getByRole("link", { name: /Le immagini di Leo/ }).click();
+  await page.getByRole("link", { name: "Immagini" }).click();
   await schermata(page, "immagini-vuote");
   await page.getByRole("link", { name: "Aggiungi una parola" }).click();
   await schermata(page, "nuova-parola");

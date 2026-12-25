@@ -13,7 +13,7 @@ export default async function Invita({ params }: PageProps<"/bambini/[id]/invita
     <>
       <Testata />
       <main>
-        <Link className="indietro" href={`/bambini/${id}`}>Torna a {sigla}</Link>
+        <Link className="indietro" href={`/bambini/${id}/persone`}>Torna a {sigla}</Link>
         <h1>Invita una persona</h1>
         <p>Crea un link e mandalo come preferisci, per esempio con WhatsApp. Vale 7 giorni e per una sola persona.</p>
         <Modulo
