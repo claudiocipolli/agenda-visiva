@@ -45,12 +45,22 @@ export async function creaInvito(_: Esito, dati: FormData): Promise<Esito> {
   return { link: `${await indirizzoApp()}/invito#${data}` };
 }
 
+/** Solo per l'amministratore: chi accetta diventa terapista senza essere collegato a nessun bambino. */
+export async function creaInvitoTerapista(): Promise<Esito> {
+  await richiediUtente();
+  const supabase = await supabaseUtente();
+  const { data, error } = await supabase.rpc("crea_invito_terapista");
+  if (error) return { errore: fraseErrore(error) };
+  return { link: `${await indirizzoApp()}/invito#${data}` };
+}
+
 export async function annullaInvito(_: Esito, dati: FormData): Promise<Esito> {
   await richiediUtente();
   const supabase = await supabaseUtente();
   const { error } = await supabase.rpc("annulla_invito", { p_invito: testo(dati, "invito") });
   if (error) return { errore: "Questo invito non è più attivo. Ricarica la pagina." };
-  revalidatePath(`/bambini/${testo(dati, "bambino")}`);
+  const bambino = testo(dati, "bambino");
+  revalidatePath(bambino ? `/bambini/${bambino}` : "/amministrazione");
   return { fatto: "Invito annullato." };
 }
 

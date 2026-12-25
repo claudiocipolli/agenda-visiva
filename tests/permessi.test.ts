@@ -271,6 +271,53 @@ describe("inviti e collegamenti", () => {
   });
 });
 
+describe("invito per un terapista senza bambino", () => {
+  const stato = async (p: Persona) =>
+    valore(await p.api.from("profiles").select("ruolo_base, amministratore").eq("id", p.id).single());
+
+  test("lo crea, lo vede e lo annulla solo l'amministratore", async () => {
+    for (const p of [terapistaA, madreA]) {
+      expect((await p.api.rpc("crea_invito_terapista")).error?.message).toBe("non_permesso");
+    }
+    expect((await nuovoCliente().rpc("crea_invito_terapista")).error?.code).toBe("42501");
+
+    const token = valore(await admin.api.rpc("crea_invito_terapista"));
+    const { id } = valore(await admin.api.from("invites").select("id")
+      .is("child_id", null).eq("ruolo", "terapista").is("usato_il", null)
+      .order("creato_il", { ascending: false }).limit(1).single());
+    expect(valore(await terapistaA.api.from("invites").select("id").eq("id", id))).toEqual([]);
+    expect((await terapistaA.api.rpc("annulla_invito", { p_invito: id })).error?.message).toBe("invito_non_valido");
+    expect(valore(await server.rpc("leggi_invito", { p_token: token }))).toBe("terapista_indipendente");
+    expect((await admin.api.rpc("annulla_invito", { p_invito: id })).error).toBeNull();
+    expect((await server.rpc("leggi_invito", { p_token: token })).data).toBeNull();
+  });
+
+  test("chi lo accetta è indipendente, e l'amministratore non vede i suoi bambini", async () => {
+    const token = valore(await admin.api.rpc("crea_invito_terapista"));
+    // Chi è già terapista non lo consuma.
+    expect((await terapistaA.api.rpc("accetta_invito", { p_token: token })).error?.message).toBe("gia_terapista");
+
+    const nuova = await creaPersona("Olga");
+    const esito = await nuova.api.rpc("accetta_invito", { p_token: token });
+    expect([esito.error, esito.data]).toEqual([null, null]);
+    expect(await stato(nuova)).toEqual({ ruolo_base: "terapista", amministratore: false });
+    expect(valore(await nuova.api.from("children").select("id"))).toEqual([]);
+    expect((await (await creaPersona("Pia")).api.rpc("accetta_invito", { p_token: token })).error?.message).toBe("invito_non_valido");
+
+    const bambino = valore(await nuova.api.rpc("crea_bambino", { p_sigla: "Di Olga" }));
+    valore(await nuova.api.rpc("crea_invito", { p_child: bambino, p_ruolo: "genitore" }));
+    expect(valore(await admin.api.from("children").select("id").eq("id", bambino))).toEqual([]);
+    expect(valore(await admin.api.from("child_members").select("user_id").eq("child_id", bambino))).toEqual([]);
+    expect(valore(await admin.api.from("invites").select("id").eq("child_id", bambino))).toEqual([]);
+    expect((await admin.api.rpc("crea_invito", { p_child: bambino, p_ruolo: "terapista" })).error?.message).toBe("non_permesso");
+  });
+
+  test("un invito per genitore senza bambino non può esistere", () => {
+    expect(() => sql(`insert into public.invites (ruolo, token_hash, creato_da) values ('genitore', 'x', '${admin.id}')`))
+      .toThrow(/invites_bambino_check/);
+  });
+});
+
 describe("link per la password", () => {
   test("vale una volta, vale solo l'ultimo, e chiude gli accessi aperti", async () => {
     const x = await creaPersona("Nora");

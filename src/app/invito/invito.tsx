@@ -12,6 +12,7 @@ import { fraseErrore, type RuoloInvito } from "@/lib/regole";
 const PRESENTAZIONE: Record<RuoloInvito, string> = {
   genitore: "Come genitore potrai preparare l'agenda per immagini insieme al terapista.",
   terapista: "Come terapista potrai preparare l'agenda per immagini e invitare altre persone.",
+  terapista_indipendente: "Avrai il tuo spazio di lavoro: aggiungi i bambini che segui e inviti tu i genitori. Li vedi solo tu, con le persone che inviti.",
   amministratore: "Questo è il primo account: potrai aggiungere bambini, invitare persone e gestire gli account.",
 };
 

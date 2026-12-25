@@ -49,6 +49,11 @@ export default async function Bambini({ searchParams }: PageProps<"/">) {
         {utente.terapista && (
           <Link className="pulsante principale" href="/bambini/nuovo">Aggiungi un bambino</Link>
         )}
+        {utente.amministratore && (
+          <p style={{ marginTop: "1rem" }}>
+            <Link className="pulsante" href="/amministrazione">Invita una logopedista</Link>
+          </p>
+        )}
       </main>
     </>
   );

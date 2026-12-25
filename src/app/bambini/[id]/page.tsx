@@ -1,32 +1,14 @@
 import Link from "next/link";
 import { CampoSigla } from "@/componenti/campi";
+import { InvitiInAttesa } from "@/componenti/inviti-in-attesa";
 import { Modulo } from "@/componenti/modulo";
 import { Testata } from "@/componenti/testata";
-import { annullaInvito, rinominaBambino, togliPersona } from "@/lib/azioni-bambini";
+import { rinominaBambino, togliPersona } from "@/lib/azioni-bambini";
 import { richiediBambino } from "@/lib/bambino";
-import { NOME_RUOLO, type Ruolo } from "@/lib/regole";
-import { supabaseUtente } from "@/lib/supabase";
-
-const giorno = new Intl.DateTimeFormat("it-IT", {
-  weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome",
-});
-
-async function invitiAttivi(bambino: string) {
-  const supabase = await supabaseUtente();
-  const { data, error } = await supabase
-    .from("invites")
-    .select("id, ruolo, scade_il")
-    .eq("child_id", bambino)
-    .is("usato_il", null)
-    .gt("scade_il", new Date().toISOString())
-    .order("scade_il");
-  if (error) throw new Error(`Lettura degli inviti non riuscita (${error.code})`);
-  return data;
-}
+import { NOME_RUOLO } from "@/lib/regole";
 
 export default async function Bambino({ params }: PageProps<"/bambini/[id]">) {
   const { id, sigla, persone, terapista, utente } = await richiediBambino((await params).id);
-  const inviti = terapista ? await invitiAttivi(id) : [];
   const terapisti = persone.filter((p) => p.ruolo === "terapista").length;
 
   return (
@@ -62,24 +44,7 @@ export default async function Bambino({ params }: PageProps<"/bambini/[id]">) {
           )}
         </section>
 
-        {inviti.length > 0 && (
-          <section className="sezione">
-            <h2>Inviti in attesa</h2>
-            <ul className="elenco persone">
-              {inviti.map((i) => (
-                <li key={i.id}>
-                  <strong>{NOME_RUOLO[i.ruolo as Ruolo]}</strong>
-                  <span className="tenue">Vale fino a {giorno.format(new Date(i.scade_il))}</span>
-                  <Modulo
-                    azione={annullaInvito} nascosti={{ bambino: id, invito: i.id }}
-                    pulsante="Annulla invito" attesa="Annullo…" classe="pericolo piccolo"
-                    conferma="Il link già inviato smetterà di funzionare."
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {terapista && <InvitiInAttesa bambino={id} />}
 
         {terapista && (
           <section className="sezione">
