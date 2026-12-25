@@ -35,7 +35,7 @@ export function Invito({ google, entratoCome }: { google: boolean; entratoCome: 
   }, [token]);
 
   if (!token || lettura?.token !== token) {
-    return token === "" ? <NonValido testo={fraseErrore({ message: "invito_non_valido" })} /> : <p role="status">Controllo l&apos;invito…</p>;
+    return token === "" ? <Incompleto /> : <p role="status">Controllo l&apos;invito…</p>;
   }
   if (!lettura.ruolo) {
     return <NonValido testo={lettura.errore ?? fraseErrore({ message: "invito_non_valido" })} />;
@@ -91,8 +91,20 @@ export function Invito({ google, entratoCome }: { google: boolean; entratoCome: 
           </label>
           <CampoEmail />
           <CampoPassword titolo="Scegli una password" nuova />
+          <CampoPassword nome="ripeti" titolo="Ripeti la password" nuova />
         </Modulo>
       )}
+    </>
+  );
+}
+
+function Incompleto() {
+  return (
+    <>
+      <h1>Il link non è completo</h1>
+      <p>Torna al messaggio che hai ricevuto, per esempio su WhatsApp, e tocca di nuovo il link di invito.</p>
+      <p>Se hai già un account, entra da qui.</p>
+      <a className="pulsante principale" href="/entra">Entra</a>
     </>
   );
 }

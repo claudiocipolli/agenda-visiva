@@ -19,7 +19,7 @@ function Bottone({ testo }: { testo: string }) {
 }
 
 export function ConGoogle({ modo, token, testo = "Continua con Google" }: {
-  modo: "entra" | "invito" | "collega"; token?: string; testo?: string;
+  modo: "entra" | "invito" | "registrati" | "collega"; token?: string; testo?: string;
 }) {
   return (
     <form action={continuaConGoogle}>

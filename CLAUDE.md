@@ -28,8 +28,10 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - Ogni permesso nuovo ha un test in `tests/permessi.test.ts` che chiama direttamente l'API.
 - Gli inviti a un bambino li crea solo un suo terapista. L'amministratore invita i terapisti **senza alcun bambino** (`crea_invito_terapista`): la logopedista è indipendente, aggiunge i suoi bambini e invita lei i genitori. Regola voluta da Claudio.
 - Solo l'amministratore crea i link per la password. Non vede i bambini a cui non è collegato.
-- "Continua con Google" (`src/lib/google.ts`) non usa il provider di Supabase: un account nasce solo con un invito valido. Si riconosce dall'identificativo Google, mai dall'email: chi ha già una password collega Google da "Il mio account".
-- Il database rifiuta gli account senza `app_metadata.creato_da_invito`, quindi anche quelli creati dal pannello. Il primo account nasce da `select private.crea_invito_amministratore();`, link `/invito#<codice>`.
+- **Link unico per tutti** `/registrati`, voluto da Claudio: chiunque crea un profilo da terapista senza bambini, mai amministratore (`registra_terapista`). Solo con Google, perché l'email è già verificata e l'app non invia email. Con email e password serve ancora un invito.
+- I genitori entrano solo con l'invito al singolo bambino.
+- "Continua con Google" (`src/lib/google.ts`) non usa il provider di Supabase: un account nasce da un invito valido o da `/registrati`. Si riconosce dall'identificativo Google, mai dall'email: chi ha già una password collega Google da "Il mio account".
+- Il database rifiuta gli account senza `app_metadata.creato_da_invito` o `registrato_con_google`, quindi anche quelli creati dal pannello. Il primo account nasce da `select private.crea_invito_amministratore();`, link `/invito#<codice>`.
 - L'ultimo terapista di un bambino non si può togliere.
 
 ## ARASAAC (fase 2)
