@@ -4,63 +4,20 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cercaSimboli, proponiSimbolo } from "./arasaac";
+import { eData } from "./calendario";
+import { collega, leggiBambino, togliInutilizzate, type Errore, type Supabase } from "./collega-immagini";
 import { eCategoria, PESO_MASSIMO_FOTO, pulisciJpeg, sceltaAutomaticaAttiva, type Ricerca } from "./immagini";
-import { fraseErrore, problemaParola, testo, type Esito } from "./regole";
+import { fraseErrore, problemaParola, testo, UUID, type Esito } from "./regole";
 import { supabaseUtente } from "./supabase";
 import { richiediUtente } from "./utente";
 
-type Supabase = Awaited<ReturnType<typeof supabaseUtente>>;
-type Errore = { message: string; code?: string };
-
 const NON_PERMESSO: Esito = { errore: fraseErrore({ message: "non_permesso" }) };
-
-/** Valgono le regole del database: chi non è collegato al bambino riceve null. */
-async function leggiBambino(supabase: Supabase, id: string) {
-  const { data } = await supabase.from("children").select("sigla, impostazioni").eq("id", id).maybeSingle();
-  return data;
-}
 
 function frase(errore: Errore): string {
   return errore.code === "23505" ? "Questa parola c'è già. La trovi fra le immagini." : fraseErrore(errore);
 }
 
 const pagina = (bambino: string) => `/bambini/${bambino}/immagini`;
-
-/**
- * Toglie le immagini che nessuna voce usa più, file compresi. Quelle recenti si lasciano:
- * un'altra persona potrebbe averle appena caricate e non ancora collegate alla sua voce.
- */
-async function togliInutilizzate(supabase: Supabase, bambino: string, sostituita: string | null) {
-  const recenti = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data } = await supabase
-    .from("images").select("id, percorso_foto, creato_il, vocabulary(id)").eq("child_id", bambino).is("vocabulary", null);
-  const inutili = (data ?? []).filter((i) => i.id === sostituita || i.creato_il < recenti);
-  const file = inutili.flatMap((i) => i.percorso_foto ?? []);
-  if (file.length > 0 && (await supabase.storage.from("foto").remove(file)).error) return;
-  if (inutili.length > 0) await supabase.from("images").delete().in("id", inutili.map((i) => i.id));
-}
-
-type Nuova = { tipo: "arasaac"; arasaac_id: number } | { tipo: "foto"; percorso_foto: string };
-
-/** Collega un'immagine alla voce. La parola usa la stessa immagine ovunque, quindi cambia in tutta l'agenda. */
-async function collega(
-  supabase: Supabase, bambino: string, voce: string, nuova: Nuova, manuale: boolean,
-): Promise<Errore | null> {
-  const prima = await supabase.from("vocabulary").select("image_id").eq("child_id", bambino).eq("id", voce).maybeSingle();
-  if (prima.error) return prima.error;
-  if (!prima.data) return { message: "non_permesso" };
-  const immagine = await supabase.from("images").insert({ child_id: bambino, ...nuova }).select("id").single();
-  if (immagine.error) return immagine.error;
-  const { data, error } = await supabase
-    .from("vocabulary").update({ image_id: immagine.data.id, scelta_manuale: manuale })
-    .eq("child_id", bambino).eq("id", voce).select("id");
-  if (error || data.length === 0) {
-    await supabase.from("images").delete().eq("id", immagine.data.id);
-    return error ?? { message: "non_permesso" };
-  }
-  await togliInutilizzate(supabase, bambino, prima.data.image_id);
-  return null;
-}
 
 export async function creaVoce(_: Esito, dati: FormData): Promise<Esito> {
   await richiediUtente();
@@ -123,7 +80,14 @@ export async function eliminaVoce(_: Esito, dati: FormData): Promise<Esito> {
   redirect(`${pagina(bambino)}?categoria=${data.categoria}`);
 }
 
-async function dopoLaScelta(supabase: Supabase, bambino: string, voce: string): Promise<never> {
+/** Torna all'attività da cui si era partiti, oppure all'elenco delle immagini. */
+async function dopoLaScelta(supabase: Supabase, bambino: string, voce: string, dati: FormData): Promise<never> {
+  const attivita = testo(dati, "attivita");
+  const giorno = testo(dati, "giorno");
+  if (UUID.test(attivita) && eData(giorno)) {
+    revalidatePath(`/bambini/${bambino}`, "layout");
+    redirect(`/bambini/${bambino}/attivita/${attivita}?g=${giorno}`);
+  }
   const { data } = await supabase.from("vocabulary").select("categoria").eq("id", voce).maybeSingle();
   revalidatePath(pagina(bambino), "layout");
   redirect(`${pagina(bambino)}?categoria=${data?.categoria ?? "cosa"}&salvata=${voce}#v-${voce}`);
@@ -138,7 +102,7 @@ export async function scegliSimbolo(_: Esito, dati: FormData): Promise<Esito> {
   const supabase = await supabaseUtente();
   const errore = await collega(supabase, bambino, voce, { tipo: "arasaac", arasaac_id: Number(simbolo) }, true);
   if (errore) return { errore: fraseErrore(errore) };
-  return dopoLaScelta(supabase, bambino, voce);
+  return dopoLaScelta(supabase, bambino, voce, dati);
 }
 
 export async function salvaFoto(_: Esito, dati: FormData): Promise<Esito> {
@@ -160,7 +124,7 @@ export async function salvaFoto(_: Esito, dati: FormData): Promise<Esito> {
     await archivio.remove([percorso]);
     return { errore: fraseErrore(errore) };
   }
-  return dopoLaScelta(supabase, bambino, voce);
+  return dopoLaScelta(supabase, bambino, voce, dati);
 }
 
 /** Una Server Action e non un indirizzo: così le parole cercate non finiscono nei registri. */

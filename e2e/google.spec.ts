@@ -35,6 +35,7 @@ test("accesso con Google: solo su invito, senza prendersi gli account altrui", a
     await page.goto(`/invito#${primo}`);
     await conGoogle.click();
     await expect(page.getByRole("heading", { name: "Leo", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Persone" }).click();
     await expect(page.getByText("Carla (tu)")).toBeVisible();
 
     // Chi entra solo con Google non ha una password da cambiare.

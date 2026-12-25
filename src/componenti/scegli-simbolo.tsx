@@ -42,9 +42,11 @@ function Iniziali({ promessa, ...scelta }: { promessa: Promise<Ricerca> } & Scel
 const Attesa = () => <p className="tenue" role="status">Cerco i simboli…</p>;
 
 /** Ricerca nell'archivio ARASAAC. Toccando un simbolo lo si assegna subito alla voce. */
-export function ScegliSimbolo({ bambino, voce, parola, iniziali }: {
+export function ScegliSimbolo({ bambino, voce, partenza, parola, iniziali }: {
   bambino: string;
   voce: string;
+  /** L'attività a cui tornare dopo la scelta. */
+  partenza?: Record<"attivita" | "giorno", string>;
   /** Già scritta nella casella. */
   parola: string;
   /** I simboli della parola, che arrivano mentre la pagina è già visibile. Null: si aspetta una ricerca. */
@@ -61,6 +63,7 @@ export function ScegliSimbolo({ bambino, voce, parola, iniziali }: {
       const dati = new FormData();
       dati.set("bambino", bambino);
       dati.set("voce", voce);
+      for (const [nome, valore] of Object.entries(partenza ?? {})) dati.set(nome, valore);
       dati.set("simbolo", String(id));
       startTransition(() => invia(dati));
     },

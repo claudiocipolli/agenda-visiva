@@ -145,7 +145,12 @@ function Ritaglia({ src, onUsa, onAnnulla, inCorso }: {
   );
 }
 
-export function ScegliFoto({ bambino, voce }: { bambino: string; voce: string }) {
+export function ScegliFoto({ bambino, voce, partenza }: {
+  bambino: string;
+  voce: string;
+  /** L'attività a cui tornare dopo la scelta. */
+  partenza?: Record<"attivita" | "giorno", string>;
+}) {
   const [esito, invia, inCorso] = useActionState(salvaFoto, {});
   const [src, setSrc] = useState<string | null>(null);
   const [problema, setProblema] = useState<Esito>({});
@@ -165,6 +170,7 @@ export function ScegliFoto({ bambino, voce }: { bambino: string; voce: string })
     const dati = new FormData();
     dati.set("bambino", bambino);
     dati.set("voce", voce);
+    for (const [nome, valore] of Object.entries(partenza ?? {})) dati.set(nome, valore);
     dati.set("foto", foto, "foto.jpg");
     startTransition(() => invia(dati));
   }

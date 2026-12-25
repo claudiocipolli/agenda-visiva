@@ -4,6 +4,15 @@ import { supabaseUtente } from "./supabase";
 
 const DURATA_LINK = 60 * 60;
 
+/** Quante parole aspettano ancora un'immagine. */
+export async function contaSenzaImmagine(bambino: string): Promise<number> {
+  const supabase = await supabaseUtente();
+  const { count, error } = await supabase
+    .from("vocabulary").select("id", { count: "exact", head: true }).eq("child_id", bambino).is("image_id", null);
+  if (error) throw new Error("Lettura del vocabolario non riuscita");
+  return count ?? 0;
+}
+
 /** Le voci del bambino in ordine alfabetico. Le foto hanno un link che scade dopo un'ora. */
 export async function leggiVocabolario(bambino: string, filtro: { voce?: string } = {}): Promise<Voce[]> {
   const supabase = await supabaseUtente();

@@ -9,13 +9,13 @@ import { ScegliSimbolo } from "@/componenti/scegli-simbolo";
 import { Testata } from "@/componenti/testata";
 import { cercaSimboli } from "@/lib/arasaac";
 import { cambiaVoce, eliminaVoce } from "@/lib/azioni-immagini";
+import { eData } from "@/lib/calendario";
 import { richiediBambino } from "@/lib/bambino";
 import { simboloScelto } from "@/lib/dizionario";
+import { UUID } from "@/lib/regole";
 import { leggiVocabolario } from "@/lib/vocabolario";
 
 export const metadata: Metadata = { title: "Scegli l'immagine" };
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export default async function PaginaVoce({ params, searchParams }: PageProps<"/bambini/[id]/immagini/[voce]">) {
   const { id: chiesto, voce: chiesta } = await params;
@@ -24,8 +24,12 @@ export default async function PaginaVoce({ params, searchParams }: PageProps<"/b
   const [voce] = await leggiVocabolario(id, { voce: chiesta });
   if (!voce) notFound();
   const { parola, categoria, immagine } = voce;
-  const nuova = (await searchParams).nuova === "1";
-  const indietro = `/bambini/${id}/immagini?categoria=${categoria}`;
+  const { nuova: chiestaNuova, attivita, g } = await searchParams;
+  const nuova = chiestaNuova === "1";
+  // Se si arriva da un'attività, dopo la scelta si torna lì.
+  const partenza = typeof attivita === "string" && UUID.test(attivita) && eData(g) ? { attivita, giorno: g } : undefined;
+  const indietro = partenza ? `/bambini/${id}/attivita/${partenza.attivita}?g=${partenza.giorno}`
+    : `/bambini/${id}/immagini?categoria=${categoria}`;
   // Il nome di una persona non si manda ad ARASAAC: si cerca da soli solo se è una parola nota, come "mamma".
   const cercaSubito = categoria !== "chi" || simboloScelto(parola) !== null;
 
@@ -33,7 +37,7 @@ export default async function PaginaVoce({ params, searchParams }: PageProps<"/b
     <>
       <Testata />
       <main>
-        <Link className="indietro" href={indietro}>Torna alle immagini</Link>
+        <Link className="indietro" href={indietro}>{partenza ? "Torna all'attività" : "Torna alle immagini"}</Link>
         <h1>{parola}</h1>
         <div className="in-mostra">
           <Carta voce={voce} />
@@ -51,14 +55,14 @@ export default async function PaginaVoce({ params, searchParams }: PageProps<"/b
 
         <section className="sezione">
           <h2>{immagine ? "Usa una foto al suo posto" : "Usa una foto"}</h2>
-          <ScegliFoto bambino={id} voce={voce.id} />
+          <ScegliFoto bambino={id} voce={voce.id} partenza={partenza} />
         </section>
 
         <section className="sezione">
           <h2>{immagine ? "Scegli un altro simbolo" : "Scegli un simbolo"}</h2>
           {categoria === "chi" && <p className="tenue">Cerca una parola comune, come “maestra” o “zio”, non un nome.</p>}
           <ScegliSimbolo
-            bambino={id} voce={voce.id} parola={cercaSubito ? parola : ""}
+            bambino={id} voce={voce.id} partenza={partenza} parola={cercaSubito ? parola : ""}
             iniziali={cercaSubito ? cercaSimboli(parola, sigla) : null}
           />
         </section>
@@ -72,7 +76,7 @@ export default async function PaginaVoce({ params, searchParams }: PageProps<"/b
             <Modulo
               azione={eliminaVoce} nascosti={{ bambino: id, voce: voce.id }}
               pulsante="Togli questa parola" attesa="Tolgo…" classe="pericolo" etichetta={`Togli ${parola}`}
-              conferma={`“${parola}” sparisce dalle immagini di ${sigla}. Se ha una foto, viene cancellata.`}
+              conferma={`“${parola}” sparisce dalle immagini di ${sigla} e dalle attività in cui l'hai usata. Se ha una foto, viene cancellata.`}
             />
           </div>
         </section>

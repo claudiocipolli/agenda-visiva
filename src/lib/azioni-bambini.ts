@@ -28,7 +28,7 @@ export async function rinominaBambino(_: Esito, dati: FormData): Promise<Esito> 
   const { data, error } = await supabase.from("children").update({ sigla }).eq("id", id).select("id");
   if (error) return { errore: fraseErrore(error) };
   if (data.length === 0) return { errore: fraseErrore({ message: "non_permesso" }) };
-  revalidatePath(`/bambini/${id}`);
+  revalidatePath(`/bambini/${id}`, "layout");
   return { fatto: "Nome salvato." };
 }
 
@@ -60,7 +60,7 @@ export async function annullaInvito(_: Esito, dati: FormData): Promise<Esito> {
   const { error } = await supabase.rpc("annulla_invito", { p_invito: testo(dati, "invito") });
   if (error) return { errore: "Questo invito non è più attivo. Ricarica la pagina." };
   const bambino = testo(dati, "bambino");
-  revalidatePath(bambino ? `/bambini/${bambino}` : "/amministrazione");
+  revalidatePath(bambino ? `/bambini/${bambino}/persone` : "/amministrazione");
   return { fatto: "Invito annullato." };
 }
 
@@ -72,7 +72,7 @@ export async function togliPersona(_: Esito, dati: FormData): Promise<Esito> {
   const { error } = await supabase.rpc("togli_persona", { p_child: bambino, p_user: persona });
   if (error) return { errore: fraseErrore(error) };
   if (persona === utente.id) redirect("/");
-  revalidatePath(`/bambini/${bambino}`);
+  revalidatePath(`/bambini/${bambino}`, "layout");
   return { fatto: "Persona tolta." };
 }
 

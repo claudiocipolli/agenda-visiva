@@ -34,3 +34,6 @@ export function simboloScelto(parola: string, categoria?: Categoria): number | n
   const contenute = PAROLE.filter(([p]) => ` ${cercata} `.includes(` ${p} `));
   return (contenute.find(([, s]) => s.categoria === categoria) ?? contenute[0])?.[1].id ?? null;
 }
+
+/** Il tipo di una parola nota: "parco" è un luogo, "papà" una persona. */
+export const categoriaNota = (parola: string): Categoria | null => DIZIONARIO.get(normalizza(parola))?.categoria ?? null;

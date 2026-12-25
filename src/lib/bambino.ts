@@ -1,11 +1,9 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { sceltaAutomaticaAttiva } from "./immagini";
-import type { Ruolo } from "./regole";
+import { UUID, type Ruolo } from "./regole";
 import { supabaseUtente } from "./supabase";
 import { richiediUtente } from "./utente";
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Il bambino e il mio ruolo. Se non sono collegato risponde "non trovato", senza rivelare che esiste. */
 export async function richiediBambino(id: string) {
