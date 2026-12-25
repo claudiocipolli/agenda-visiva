@@ -75,9 +75,11 @@ npm run db:tipi        # rigenera src/lib/database.types.ts
 
 Online: Supabase `agenda-visiva` (Irlanda, eu-west-1) e Vercel `agenda-visiva-s6ti` (funzioni a Dublino, dub1).
 Una migrazione già applicata online non si modifica: se ne aggiunge un'altra in `supabase/migrations/`.
-Il numero nel nome del file deve essere uguale alla versione registrata online (`list_migrations`): `apply_migration` ne assegna uno suo, quindi dopo averla usata si rinomina il file.
+Le migrazioni online le applica l'integrazione GitHub di Supabase quando una PR viene unita in `main` ("Deploy to production", attivata da Claudio). **Non usare più `apply_migration`** né modificare lo schema con `execute_sql`: la cronologia online non corrisponderebbe più ai file. Il connettore serve solo per leggere e controllare.
+Ogni nuova migrazione ha un numero più alto dell'ultima (`npx supabase migration new <nome>`). Prima di unire: `npm run db:reset` e i test. Dopo: controllare con `list_migrations` che risulti applicata.
+"Automatic branching" resta spento: crea ambienti a pagamento.
 Ogni migrazione deve funzionare anche con la versione dell'app già online, perché database e sito non si aggiornano nello stesso istante.
-La applica Claude con il connettore Supabase: Claudio non vuole incollare SQL. Lavorare solo sul progetto dell'agenda, mai sugli altri del suo account.
+Claudio non vuole incollare SQL né confermare richieste di Supabase. Lavorare solo sul progetto dell'agenda, mai sugli altri del suo account.
 
 ## Fasi
 
