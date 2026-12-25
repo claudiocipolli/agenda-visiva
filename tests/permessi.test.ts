@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
-import { creaPersona, nuovoCliente, server, valore, type Persona } from "./supabase-locale";
+import { creaPersona, nuovoCliente, PASSWORD, server, valore, type Persona } from "./supabase-locale";
 import { sql } from "./sql";
 
 // Due famiglie separate. "madreA" prova a raggiungere il bambino B chiamando
@@ -184,6 +184,9 @@ describe("ruoli", () => {
       expect((await terapistaA.api.rpc(f, { p_token: "x" })).error?.code, f).toBe("42501");
     }
     expect((await terapistaA.api.rpc("utente_di_google", { p_google_id: "x" })).error?.code).toBe("42501");
+    for (const api of [nuovoCliente(), terapistaA.api]) {
+      expect((await api.rpc("registra_terapista", { p_user: madreA.id, p_google_id: "x" })).error?.code).toBe("42501");
+    }
     expect((await terapistaA.api.rpc("collega_google", { p_user: madreA.id, p_google_id: "x" })).error?.code).toBe("42501");
     expect((await terapistaA.api.from("google_accounts").select("*")).error?.code).toBe("42501");
     expect((await terapistaA.api.from("password_links").select("*")).error?.code).toBe("42501");
@@ -194,6 +197,29 @@ describe("ruoli", () => {
     const email = `x-${randomUUID()}@example.com`;
     expect((await server.auth.admin.createUser({ email, password: "tre-parole-a-caso", email_confirm: true })).error).not.toBeNull();
     expect(sql(`select count(*) from auth.users where email = '${email}'`)).toBe("0");
+  });
+
+  test("chi si registra con Google è terapista, senza bambini e senza poteri", async () => {
+    const email = `x-${randomUUID()}@example.com`;
+    const { data, error } = await server.auth.admin.createUser({
+      email, password: PASSWORD, email_confirm: true, app_metadata: { registrato_con_google: true },
+    });
+    expect(error).toBeNull();
+    const id = data.user!.id;
+    expect((await server.rpc("registra_terapista", { p_user: id, p_google_id: randomUUID() })).error).toBeNull();
+    const api = nuovoCliente();
+    await api.auth.signInWithPassword({ email, password: PASSWORD });
+    expect(valore(await api.from("profiles").select("id, ruolo_base, amministratore")))
+      .toEqual([{ id, ruolo_base: "terapista", amministratore: false }]);
+    for (const t of [...TABELLE, "child_members", "invites"] as const) {
+      expect(valore(await api.from(t).select("child_id")), t).toEqual([]);
+    }
+    expect((await api.rpc("elenco_utenti")).error?.message).toBe("non_permesso");
+    expect((await api.rpc("crea_invito", { p_child: A, p_ruolo: "terapista" })).error?.message).toBe("non_permesso");
+    // Supabase resta chiuso a chi prova a dichiararlo da sé.
+    expect((await nuovoCliente().auth.signUp({
+      email: `y-${randomUUID()}@example.com`, password: PASSWORD, options: { data: { registrato_con_google: true } },
+    })).error?.code).toBe("signup_disabled");
   });
 
   test("ogni tabella ha la Row Level Security attiva", () => {

@@ -67,6 +67,10 @@ test("dal terapista al genitore: invito, permessi, password, eliminazione", asyn
   await genitore.getByLabel("Il tuo nome").fill("Carlo");
   await genitore.getByLabel("Email").fill(email);
   await genitore.getByLabel("Scegli una password").fill(PASSWORD);
+  await genitore.getByLabel("Ripeti la password").fill("un-altra-password");
+  await genitore.getByRole("button", { name: "Crea il mio account" }).click();
+  await expect(genitore.getByText("Le due password non sono uguali")).toBeVisible();
+  await genitore.getByLabel("Ripeti la password").fill(PASSWORD);
   await genitore.getByRole("button", { name: "Crea il mio account" }).click();
   await expect(genitore.getByRole("heading", { name: "Leo", exact: true })).toBeVisible();
   await expect(genitore.getByRole("link", { name: "Invita una persona" })).toHaveCount(0);
@@ -156,9 +160,26 @@ test("l'amministratore invita una logopedista, che lavora in modo indipendente",
   sql(`update public.profiles set ruolo_base = 'terapista', amministratore = true where id = '${dario.id}'`);
   await entra(page, dario.email);
   await page.getByRole("link", { name: "Invita una logopedista" }).click();
-  await page.getByRole("button", { name: "Crea il link per una logopedista" }).click();
-  const link = (await page.locator(".link").first().textContent())!;
+  await expect(page.locator(".link").first()).toHaveText(/\/registrati$/);
+  await page.getByRole("button", { name: "Crea un link personale" }).click();
+  const personale = page.locator(".link").nth(1);
+  const link = (await personale.textContent())!;
   await schermata(page, "invita-logopedista");
+  if (cartella) await page.screenshot({ path: `${cartella}/invita-alto.png` });
+
+  // Un invito creato per sbaglio si annulla e il suo link smette di funzionare.
+  await page.getByRole("button", { name: "Crea un altro link" }).click();
+  await expect(personale).not.toHaveText(link);
+  const sbagliato = (await personale.textContent())!;
+  await page.goto("/amministrazione");
+  const inAttesa = page.getByRole("listitem").filter({ hasText: "Annulla invito" });
+  const quanti = await inAttesa.count();
+  await inAttesa.last().locator("summary").click();
+  await inAttesa.last().getByRole("button", { name: "Annulla invito" }).click();
+  await expect(inAttesa).toHaveCount(quanti - 1);
+  const annullato = await (await browser.newContext()).newPage();
+  await annullato.goto(sbagliato);
+  await expect(annullato.getByText("Questo invito è scaduto o è già stato usato")).toBeVisible();
 
   // Chi crea il link e lo apre per sbaglio non lo consuma.
   const prova = await page.context().newPage();
@@ -173,6 +194,7 @@ test("l'amministratore invita una logopedista, che lavora in modo indipendente",
   await olga.getByLabel("Il tuo nome").fill("Olga");
   await olga.getByLabel("Email").fill(`olga-${randomUUID()}@example.com`);
   await olga.getByLabel("Scegli una password").fill(PASSWORD);
+  await olga.getByLabel("Ripeti la password").fill(PASSWORD);
   await olga.getByRole("button", { name: "Crea il mio account" }).click();
   await expect(olga.getByRole("heading", { name: "Ciao Olga" })).toBeVisible();
   await expect(olga.getByRole("link", { name: "Invita una logopedista" })).toHaveCount(0);

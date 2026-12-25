@@ -304,6 +304,9 @@ isOneToOne: false
               "ha_google": boolean,"ha_password": boolean
             }[]
                            },
+"registra_terapista":
+{ Args: { "p_google_id": string,"p_user": string }; Returns: undefined
+                           },
 "ripristina_link_password":
 { Args: { "p_token": string }; Returns: undefined
                            },

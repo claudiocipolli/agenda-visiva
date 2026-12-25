@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { identitaGoogle, riprendiRichiesta, type IdentitaGoogle } from "@/lib/google";
+import { identitaGoogle, riprendiRichiesta, type IdentitaGoogle, type Richiesta } from "@/lib/google";
 import { supabaseServer, supabaseUtente } from "@/lib/supabase";
 import { leggiUtente } from "@/lib/utente";
 
@@ -24,7 +24,7 @@ async function esci() {
   await supabase.auth.signOut({ scope: "local" });
 }
 
-async function entra(google: IdentitaGoogle, token: string | undefined): Promise<string> {
+async function entra(google: IdentitaGoogle, { modo, token }: Richiesta): Promise<string> {
   const server = supabaseServer();
   const { data: trovati, error } = await server.rpc("utente_di_google", { p_google_id: google.id });
   if (error) return "/entra?google=google_non_riuscito";
@@ -36,17 +36,18 @@ async function entra(google: IdentitaGoogle, token: string | undefined): Promise
     return "pagina" in esito ? esito.pagina : `/?google=${esito.errore}`;
   }
 
-  // Account nuovo: solo con un invito ancora valido.
+  // Account nuovo: con un invito ancora valido, oppure un terapista dalla pagina di registrazione.
+  const registrazione = modo === "registrati";
   const invito = token ? await server.rpc("leggi_invito", { p_token: token }) : null;
-  const nuovo = invito?.data
+  const nuovo = invito?.data || registrazione
     ? await server.auth.admin.createUser({
         email: google.email,
         email_confirm: true,
         user_metadata: { nome: google.nome },
-        app_metadata: { creato_da_invito: true, solo_google: true },
+        app_metadata: { [registrazione ? "registrato_con_google" : "creato_da_invito"]: true, solo_google: true },
       })
     : null;
-  if (!nuovo) return `/entra?google=${token ? "invito_non_valido" : "google_senza_account"}`;
+  if (!nuovo) return token ? "/entra?google=invito_non_valido" : "/registrati?google=google_senza_account";
   if (nuovo.error) {
     // Non si collega da solo: chi ha creato quell'account con password potrebbe
     // non essere il proprietario dell'email.
@@ -54,10 +55,10 @@ async function entra(google: IdentitaGoogle, token: string | undefined): Promise
   }
 
   const id = nuovo.data.user.id;
-  const collegato = await server.rpc("collega_google", { p_user: id, p_google_id: google.id });
+  const collegato = await server.rpc(registrazione ? "registra_terapista" : "collega_google", { p_user: id, p_google_id: google.id });
   const esito =
     !collegato.error && (await apriAccesso(google.email))
-      ? await accetta(token!)
+      ? registrazione ? { pagina: "/" } : await accetta(token!)
       : { errore: "google_non_riuscito" };
   if ("pagina" in esito) return esito.pagina;
   await esci();
@@ -73,15 +74,18 @@ async function collega(google: IdentitaGoogle): Promise<string> {
   return `/account?google=${error.code === "23505" ? "google_gia_usato" : "google_non_riuscito"}`;
 }
 
+/** Dove si torna se Google non conferma l'accesso. La pagina dell'invito ricorda il suo codice. */
+const PARTENZA = { entra: "/entra", invito: "/invito", registrati: "/registrati", collega: "/account" };
+
 export async function GET(richiesta: NextRequest) {
   const parametri = richiesta.nextUrl.searchParams;
   const attesa = await riprendiRichiesta(parametri.get("state"));
-  const partenza = attesa?.modo === "collega" ? "/account" : "/entra";
+  const partenza = attesa ? PARTENZA[attesa.modo] : "/entra";
   const codice = parametri.get("code");
   if (!attesa || !codice) {
     redirect(`${partenza}?google=${parametri.get("error") === "access_denied" ? "google_annullato" : "google_non_riuscito"}`);
   }
   const google = await identitaGoogle(codice, attesa).catch(() => null);
   if (!google) redirect(`${partenza}?google=google_non_riuscito`);
-  redirect(attesa.modo === "collega" ? await collega(google) : await entra(google, attesa.token));
+  redirect(attesa.modo === "collega" ? await collega(google) : await entra(google, attesa));
 }

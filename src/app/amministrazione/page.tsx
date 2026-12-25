@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { InvitiInAttesa } from "@/componenti/inviti-in-attesa";
+import { LinkDaInviare } from "@/componenti/link-da-inviare";
 import { Modulo } from "@/componenti/modulo";
 import { Testata } from "@/componenti/testata";
 import { creaInvitoTerapista, creaLinkPassword } from "@/lib/azioni-bambini";
+import { indirizzoApp } from "@/lib/indirizzo";
 import { NOME_RUOLO, type Ruolo } from "@/lib/regole";
 import { supabaseUtente } from "@/lib/supabase";
 import { richiediUtente } from "@/lib/utente";
@@ -27,12 +29,17 @@ export default async function Amministrazione() {
 
         <h2>Invita una logopedista</h2>
         <p>
-          Crea un link e mandaglielo. Avrà un account tutto suo: aggiunge i propri bambini e invita lei i genitori.
-          Tu non vedrai i suoi bambini. Il link vale 7 giorni e per una sola persona.
+          Questo link è uguale per tutti e non scade. Chi lo apre crea il proprio profilo con Google, aggiunge i suoi
+          bambini e invita i genitori. Tu non vedrai i suoi bambini.
         </p>
+        <LinkDaInviare
+          link={`${await indirizzoApp()}/registrati`}
+          messaggio="Ti invito su Agenda visiva. Apri questo link per creare il tuo profilo:"
+        />
+        <h3>Se non ha un account Google</h3>
+        <p>Crea un link personale: potrà scegliere email e password. Vale 7 giorni e per una sola persona.</p>
         <Modulo
-          azione={creaInvitoTerapista} pulsante="Crea il link" attesa="Creo il link…"
-          etichetta="Crea il link per una logopedista"
+          azione={creaInvitoTerapista} classe="" pulsante="Crea un link personale" attesa="Creo il link…"
           messaggioLink="Ti invito su Agenda visiva. Apri questo link per creare il tuo account, vale 7 giorni:"
         />
         <InvitiInAttesa />

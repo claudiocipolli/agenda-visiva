@@ -14,7 +14,7 @@ const FRASI: Record<string, string> = {
   gia_terapista: "Sei già terapista su Agenda visiva: non ti serve questo invito. Il link resta valido per la persona a cui vuoi mandarlo.",
   google_annullato: "Accesso con Google non completato. Puoi riprovare quando vuoi.",
   google_non_riuscito: "L'accesso con Google non è riuscito. Riprova dall'inizio.",
-  google_senza_account: "Questo account Google non è ancora su Agenda visiva. Apri il link di invito che hai ricevuto e da lì scegli “Continua con Google”.",
+  google_senza_account: "Questo account Google non ha ancora un profilo. Se sei un terapista, crealo qui sotto con “Continua con Google”. Se sei un genitore, apri il link di invito che hai ricevuto.",
   google_da_collegare: "Con questa email hai già un account con password. Entra con la password, poi collega Google dalla pagina “Il mio account”.",
   google_gia_usato: "Questo account Google è già collegato a un'altra persona.",
   ultimo_terapista: "Non puoi togliere l'ultimo terapista. Prima invitane un altro.",

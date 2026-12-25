@@ -13,7 +13,7 @@ async function apriAccesso(email: string, pass: string): Promise<string | null> 
   if (!error) return null;
   if (error.status === 429) return TROPPI_TENTATIVI;
   if (error.code === "invalid_credentials" || error.code === "validation_failed") {
-    return "Email o password non corrette. Controlla che non ci siano errori di battitura.";
+    return "Email o password non corrette. Se è la prima volta che entri, crea prima il tuo profilo oppure apri il link di invito che hai ricevuto.";
   }
   return "Accesso non riuscito. Controlla la connessione e riprova.";
 }
@@ -58,7 +58,7 @@ export async function accettaEntrando(_: Esito, dati: FormData): Promise<Esito> 
   redirect(esito.pagina);
 }
 
-/** Unico modo per creare un account dall'app: serve un invito ancora valido. */
+/** Con email e password un account nasce solo da un invito ancora valido. */
 export async function accettaRegistrandosi(_: Esito, dati: FormData): Promise<Esito> {
   const token = testo(dati, "token");
   const nome = testo(dati, "nome");
@@ -67,6 +67,7 @@ export async function accettaRegistrandosi(_: Esito, dati: FormData): Promise<Es
   if (!nome || nome.length > 60) return { errore: "Scrivi il tuo nome (al massimo 60 caratteri)." };
   const problema = problemaPassword(pass);
   if (problema) return { errore: problema };
+  if (password(dati, "ripeti") !== pass) return { errore: "Le due password non sono uguali. Riscrivile." };
 
   const invito = await leggiInvito(token);
   if (invito.errore) return { errore: invito.errore };

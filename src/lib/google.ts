@@ -5,14 +5,14 @@ import { indirizzoApp } from "./indirizzo";
 import { opzioniCookie } from "./supabase";
 
 // L'app parla direttamente con Google invece di usare il provider di Supabase:
-// così le registrazioni restano chiuse e un account nasce solo da un invito.
+// così Supabase resta chiuso e un account nasce solo da un invito o dalla pagina /registrati.
 
 const COOKIE = "accesso-google";
 const RITORNO = "/auth/google/ritorno";
 
 export type Richiesta = {
-  /** entra: account esistente. invito: anche account nuovo. collega: aggiunge Google a chi è già entrato. */
-  modo: "entra" | "invito" | "collega";
+  /** entra: account esistente. invito: anche account nuovo. registrati: anche terapista nuovo. collega: aggiunge Google a chi è già entrato. */
+  modo: "entra" | "invito" | "registrati" | "collega";
   token?: string;
 };
 type Attesa = Richiesta & { stato: string; nonce: string; verifica: string };

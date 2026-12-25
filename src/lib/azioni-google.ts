@@ -13,6 +13,8 @@ export async function continuaConGoogle(dati: FormData) {
     richiesta = { modo };
   } else if (modo === "invito") {
     richiesta = { modo, token: testo(dati, "token").slice(0, 100) };
+  } else if (modo === "registrati") {
+    richiesta = { modo };
   }
   redirect(await iniziaGoogle(richiesta));
 }
