@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { CampoSigla } from "@/componenti/campi";
+import { Carta } from "@/componenti/carta";
 import { InvitiInAttesa } from "@/componenti/inviti-in-attesa";
 import { Modulo } from "@/componenti/modulo";
 import { Testata } from "@/componenti/testata";
 import { rinominaBambino, togliPersona } from "@/lib/azioni-bambini";
 import { richiediBambino } from "@/lib/bambino";
 import { NOME_RUOLO } from "@/lib/regole";
+import { leggiVocabolario } from "@/lib/vocabolario";
 
 export default async function Bambino({ params }: PageProps<"/bambini/[id]">) {
   const { id, sigla, persone, terapista, utente } = await richiediBambino((await params).id);
+  const voci = await leggiVocabolario(id);
+  const conImmagine = voci.filter((v) => v.immagine).slice(0, 4);
   const terapisti = persone.filter((p) => p.ruolo === "terapista").length;
 
   return (
@@ -17,7 +21,20 @@ export default async function Bambino({ params }: PageProps<"/bambini/[id]">) {
       <main>
         <Link className="indietro" href="/">Torna ai bambini</Link>
         <h1>{sigla}</h1>
-        <p>Qui comparirà l&apos;agenda. Immagini e attività arrivano nelle prossime versioni.</p>
+        <Link className="mazzo" href={`/bambini/${id}/immagini`}>
+          <span>
+            <strong>Le immagini di {sigla}</strong>
+            <span className="tenue">
+              {voci.length === 0 ? "Aggiungi le prime parole" : voci.length === 1 ? "1 parola" : `${voci.length} parole`}
+            </span>
+          </span>
+          {conImmagine.length > 0 && (
+            <span className="mano" aria-hidden="true">
+              {conImmagine.map((v) => <Carta key={v.id} voce={v} decorativa />)}
+            </span>
+          )}
+        </Link>
+        <p className="tenue">L&apos;agenda con le attività arriva nella prossima versione.</p>
 
         <section className="sezione">
           <h2>Chi segue {sigla}</h2>

@@ -145,6 +145,7 @@ describe("ruoli", () => {
     ]);
     for (const e of esiti) expect(e.error?.message).toBe("non_permesso");
     expect(valore(await api.from("children").update({ sigla: "x" }).eq("id", A).select())).toEqual([]);
+    expect(valore(await api.from("children").update({ impostazioni: { simboli_automatici: false } }).eq("id", A).select())).toEqual([]);
     expect((await api.from("children").delete().eq("id", A)).error?.code).toBe("42501");
     expect(valore(await api.from("invites").select("id"))).toEqual([]);
   });

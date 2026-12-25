@@ -23,7 +23,7 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - Il browser non parla con Supabase: cookie `httpOnly`, letture nei Server Component, scritture nelle Server Action.
 - Link di invito (7 giorni) e di password (24 ore): monouso, nel database solo l'hash, codice dopo `#` così non finisce nei registri.
 - Le foto stanno in `foto/<id bambino>/<file>.jpg`, archivio privato, solo link temporanei. Via i metadati GPS prima dell'invio.
-- "Elimina bambino" cancella anche le foto. "Scarica i dati" va esteso ai file delle foto nella fase 2.
+- "Elimina bambino" cancella anche le foto. "Scarica i dati" è uno zip con `dati.json` e la cartella `foto`.
 - Nessun tracciamento di terzi, nessun dato personale nei log o negli errori.
 - Ogni permesso nuovo ha un test in `tests/permessi.test.ts` che chiama direttamente l'API.
 - Gli inviti a un bambino li crea solo un suo terapista. L'amministratore invita i terapisti **senza alcun bambino** (`crea_invito_terapista`): la logopedista è indipendente, aggiunge i suoi bambini e invita lei i genitori. Regola voluta da Claudio.
@@ -34,10 +34,15 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 - Il database rifiuta gli account senza `app_metadata.creato_da_invito` o `registrato_con_google`, quindi anche quelli creati dal pannello. Il primo account nasce da `select private.crea_invito_amministratore();`, link `/invito#<codice>`.
 - L'ultimo terapista di un bambino non si può togliere.
 
-## ARASAAC (fase 2)
+## Immagini e ARASAAC
 
 - Claudio vuole il collegamento **dal vivo**: ogni ricerca interroga l'API aggiornata, `https://api.arasaac.org/api/pictograms/it/bestsearch/{parola}` e poi `/search/`. La cache serve solo a velocità e interruzioni e va rinfrescata periodicamente.
 - 404 = nessun risultato, caso normale. Escludere `violence` e `sex`. Il dizionario scelto a mano del prototipo ha la precedenza.
+- La ricerca (`src/lib/arasaac.ts`) è sempre dal vivo e passa dal server, con una Server Action: la parola non finisce negli indirizzi registrati. I disegni passano da `/simboli/<id>`, con copia rinnovata ogni settimana.
+- Il nome del bambino si toglie sempre prima di cercare (`senzaNomeBambino`). Nella scelta automatica si tolgono anche i probabili nomi propri, e per "Con chi" si usa solo il dizionario (`src/lib/dizionario.ts`).
+- Ogni voce ha una sua riga in `images`; quando cambia, la vecchia immagine e il suo file si cancellano (`togliInutilizzate`).
+- Le foto si ritagliano a 800 px sul telefono. `pulisciJpeg` toglie i metadati lì e di nuovo sul server.
+- `children.impostazioni.simboli_automatici = false` spegne le proposte: lo cambia solo un terapista.
 - Mandare solo la parola dell'attività, mai nomi o dati personali.
 - Crediti obbligatori a piè di pagina nel PDF: "Pittogrammi: Sergio Palao. Origine: ARASAAC (arasaac.org). Licenza: CC BY-NC-SA. Proprietà: Governo di Aragona (Spagna)."
 
@@ -54,7 +59,7 @@ Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel s
 npx supabase start     # database locale (serve Docker); i valori vanno in .env.local
 npm run dev
 npm run typecheck && npm run lint
-npm test               # permessi, sul database locale
+npm test               # permessi e immagini, sul database locale
 npm run build && npm run test:e2e
 npm run db:reset       # riapplica le migrazioni
 npm run db:tipi        # rigenera src/lib/database.types.ts
@@ -67,7 +72,7 @@ La applica Claude con il connettore Supabase: Claudio non vuole incollare SQL. L
 ## Fasi
 
 1. **Base**: accesso, inviti, permessi, app installabile (anticipata). *In prova.*
-2. **Immagini**: vocabolario, ricerca ARASAAC, foto dal telefono.
+2. **Immagini**: vocabolario, ricerca ARASAAC, foto dal telefono. *In prova.*
 3. **Attività**: modulo guidato, testo libero con conferma, ripetizioni, viste giorno e settimana.
 4. **Aspetto e PDF**: livelli, impostazioni, anteprima, esportazione (predefinita: solo immagini).
 5. **Pubblicazione**: prova completa su Android e iPhone con due account; piani a pagamento prima dei dati veri.

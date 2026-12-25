@@ -14,6 +14,7 @@ export default defineConfig({
     launchOptions: existsSync(chromium) ? { executablePath: chromium } : {},
   },
   webServer: { command: "npm run start", url: "http://127.0.0.1:3000/entra", reuseExistingServer: false,
-    env: { GOOGLE_CLIENT_ID: "app-di-prova", GOOGLE_CLIENT_SECRET: "non-segreto", GOOGLE_DI_PROVA: "http://127.0.0.1:3999" },
+    env: { GOOGLE_CLIENT_ID: "app-di-prova", GOOGLE_CLIENT_SECRET: "non-segreto", GOOGLE_DI_PROVA: "http://127.0.0.1:3999",
+      ARASAAC_DI_PROVA: "http://127.0.0.1:3998" },
   },
 });
