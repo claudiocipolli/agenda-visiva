@@ -1,0 +1,68 @@
+@AGENTS.md
+
+# Agenda visiva
+
+Web app con cui logopedisti e genitori preparano l'agenda per immagini di un bambino con disabilità.
+Il bambino usa il PDF stampato e non ha accesso. La userà una logopedista nel suo lavoro.
+
+## Come si lavora
+
+- Rispondere sempre in italiano semplice: Claudio non è uno sviluppatore. Guidarlo schermata per schermata nei siti esterni.
+- Una fase alla volta (elenco in fondo). A fine fase: test, verifica da 2 minuti per Claudio, commit, poi **fermarsi fino al suo ok**.
+- Mai chiedere di incollare chiavi o password in chat: dire in quale schermata inserirle.
+- Solo dati inventati in sviluppo e nei test. Mai nomi o foto di bambini veri.
+- Solo piani gratuiti per lo sviluppo. Avvisare prima di introdurre qualsiasi costo.
+- Fuori dalla prima versione: store, accesso del bambino, notifiche, pagamenti, chat, funzioni di AI, email inviate dall'app.
+- Tenere aggiornato questo file.
+
+## Regole di sicurezza (obbligatorie: dati sanitari di minori)
+
+- Row Level Security su **tutte** le tabelle e sull'archivio foto, basata su `child_members`. Ogni tabella nuova: `enable row level security`, `revoke all`, poi `grant` espliciti per colonna.
+- Creare bambini, invitare, togliere persone, eliminare: solo tramite le funzioni SQL della migrazione, che controllano il permesso.
+- `supabaseServer()` usa la chiave segreta e scavalca le regole: solo dopo aver verificato permesso o link. Mai variabili `NEXT_PUBLIC_`.
+- Il browser non parla con Supabase: cookie `httpOnly`, letture nei Server Component, scritture nelle Server Action.
+- Link di invito (7 giorni) e di password (24 ore): monouso, nel database solo l'hash, codice dopo `#` così non finisce nei registri.
+- Le foto stanno in `foto/<id bambino>/<file>.jpg`, archivio privato, solo link temporanei. Via i metadati GPS prima dell'invio.
+- "Elimina bambino" cancella anche le foto. "Scarica i dati" va esteso ai file delle foto nella fase 2.
+- Nessun tracciamento di terzi, nessun dato personale nei log o negli errori.
+- Ogni permesso nuovo ha un test in `tests/permessi.test.ts` che chiama direttamente l'API.
+- Gli inviti li crea solo un terapista del bambino; i link per la password solo un amministratore, che però non vede i bambini a cui non è collegato.
+- L'ultimo terapista di un bambino non si può togliere.
+
+## ARASAAC (fase 2)
+
+- Claudio vuole il collegamento **dal vivo**: ogni ricerca interroga l'API aggiornata, `https://api.arasaac.org/api/pictograms/it/bestsearch/{parola}` e poi `/search/`. La cache serve solo a velocità e interruzioni e va rinfrescata periodicamente.
+- 404 = nessun risultato, caso normale. Escludere `violence` e `sex`. Il dizionario scelto a mano del prototipo ha la precedenza.
+- Mandare solo la parola dell'attività, mai nomi o dati personali.
+- Crediti obbligatori a piè di pagina nel PDF: "Pittogrammi: Sergio Palao. Origine: ARASAAC (arasaac.org). Licenza: CC BY-NC-SA. Proprietà: Governo di Aragona (Spagna)."
+
+## Stile
+
+- Prima il telefono. Un'azione principale per schermata, pulsanti di almeno 48 px, contrasto alto, uso da tastiera.
+- Grafica curata: viola, carte colorate come quelle appese al muro, carattere Atkinson Hyperlegible. Marchio e icona nascono da `src/componenti/marchio.tsx`.
+- Errori in parole chiare, con cosa fare (`src/lib/regole.ts`).
+- Se due persone modificano la stessa attività, avvisare chi salva per secondo (fase 3).
+
+## Comandi
+
+```
+npx supabase start     # database locale (serve Docker); i valori vanno in .env.local
+npm run dev
+npm run typecheck && npm run lint
+npm test               # permessi, sul database locale
+npm run build && npm run test:e2e
+npm run db:reset       # riapplica le migrazioni
+npm run db:tipi        # rigenera src/lib/database.types.ts
+```
+
+Una migrazione già applicata online non si modifica: se ne aggiunge un'altra in `supabase/migrations/`.
+Claudio la applica incollandola nell'SQL Editor di Supabase.
+
+## Fasi
+
+1. **Base**: accesso, inviti, permessi, app installabile (anticipata). *In prova.*
+2. **Immagini**: vocabolario, ricerca ARASAAC, foto dal telefono.
+3. **Attività**: modulo guidato, testo libero con conferma, ripetizioni, viste giorno e settimana.
+4. **Aspetto e PDF**: livelli, impostazioni, anteprima, esportazione (predefinita: solo immagini).
+5. **Pubblicazione**: prova completa su Android e iPhone con due account; piani a pagamento prima dei dati veri.
+6. **Rifinitura**: `.ics`, copia di una settimana, duplicazione delle impostazioni.

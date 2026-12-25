@@ -1,0 +1,30 @@
+{
+  // Configurazione del Supabase locale, usato solo per sviluppo e test con dati inventati.
+  // Il progetto online si configura dal pannello: vedi docs/passi-supabase-vercel.md
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "agenda-visiva",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "max_rows": 1000 },
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": false },
+  "storage": { "enabled": true, "file_size_limit": "5MiB" },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000",
+    // Registrazioni pubbliche chiuse: gli account nascono solo dagli inviti.
+    "enable_signup": false,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 10,
+    // Limiti alti solo in locale: i test fanno molti accessi di seguito.
+    "rate_limit": { "sign_in_sign_ups": 1000, "token_refresh": 1000, "token_verifications": 1000 },
+    "email": { "enabled": true, "enable_confirmations": false }
+  }
+}
